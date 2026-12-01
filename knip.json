@@ -1,13 +1,15 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/composition/widgets.ts", "src/modules/*/index.ts", "src/shared/*/index.ts"],
-  "ignoreDependencies": ["agent-browser"],
-  "rules": {
-    "files": "error",
-    "dependencies": "error",
-    "unlisted": "error",
-    "unresolved": "error",
-    "exports": "error",
-    "types": "error"
-  }
+  "entry": [".agents/hooks/langfuse/session-start.ts", ".agents/hooks/langfuse/stop.ts"],
+  "project": [
+    "src/**/*.{ts,tsx}!",
+    "!src/modules/indicators/**!",
+    "src/modules/indicators/**/*.{ts,tsx}",
+    ".agents/**/*.{ts,tsx}",
+    "scripts/**/*.ts",
+    "tests/**/*.{ts,tsx}"
+  ],
+  "includeEntryExports": true,
+  "treatConfigHintsAsErrors": true,
+  "ignoreDependencies": ["agent-browser"]
 }

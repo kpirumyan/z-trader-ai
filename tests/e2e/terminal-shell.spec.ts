@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 
-import { THEME_STORAGE_KEY, type Theme } from "@/src/shared/theme";
+import { THEME_STORAGE_KEY } from "@/src/shared/theme";
+
+import type { Theme } from "@/src/shared/theme";
 
 type Box = { x: number; y: number; width: number; height: number };
 
@@ -410,7 +412,7 @@ test.describe("Pre-hydration theme painting & storage fallback", () => {
         await expectShell(page, sample.expected);
 
         await expect
-          .poll(() => page.evaluate(() => Reflect.get(window, "__shellFirstFrame")))
+          .poll(() => page.evaluate(() => Reflect.get(window, "__shellFirstFrame") as unknown))
           .toEqual({
             theme: sample.expected,
             canvas: sample.expected === "dark" ? "rgb(14, 14, 14)" : "rgb(255, 255, 255)",

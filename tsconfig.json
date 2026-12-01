@@ -6,6 +6,7 @@
     "skipLibCheck": true,
     "strict": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "esModuleInterop": true,
     "module": "esnext",
     "moduleResolution": "bundler",
@@ -20,6 +21,7 @@
     ],
     "paths": {
       "@/src/*": ["./src/*"],
+      "@/app/*": ["./src/app/*"],
       "@/*": ["./*"]
     }
   },
@@ -27,8 +29,13 @@
     "next-env.d.ts",
     "**/*.ts",
     "**/*.tsx",
+    ".agents/evals/**/*.ts",
+    ".agents/hooks/**/*.ts",
+    ".agents/tracing/**/*.ts",
+    ".agents/skills/*/scripts/**/*.ts",
+    ".agents/skills/*/tests/**/*.ts",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules"]
+  "exclude": ["node_modules", ".stryker-tmp", "reports"]
 }

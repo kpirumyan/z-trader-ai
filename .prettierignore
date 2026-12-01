@@ -4,7 +4,11 @@ build
 coverage
 test-results
 playwright-report
+reports
+.stryker-tmp
 node_modules
 pnpm-lock.yaml
-.agents
-.codex
+.agents/skills/agent-browser
+.agents/skills/find-skills
+.agents/skills/langfuse
+.agents/skills/skill-creator

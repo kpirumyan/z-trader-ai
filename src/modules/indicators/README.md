@@ -14,7 +14,7 @@ Provides the algorithmic technical indicators engine (`src/modules/indicators/`)
 
 Exported via `@/src/modules/indicators`:
 
-- **Types**: `EmaConfig`, `IndicatorCalculateFn`, `IndicatorConfig`, `IndicatorDefinition`, `IndicatorOverlayType`, `IndicatorPoint`, `IndicatorSourceKey`, `IndicatorType`, `SmaConfig`
+- **Types**: `IndicatorCalculateFn`, `IndicatorSourceKey`
 - **Schemas**: `emaConfigSchema`, `indicatorConfigSchema`, `indicatorOverlayTypeSchema`, `indicatorPointSchema`, `indicatorSourceKeySchema`, `indicatorTypeSchema`, `smaConfigSchema`
 - **Constants**: `AVAILABLE_INDICATOR_TYPES`, `DEFAULT_EMA_CONFIG`, `DEFAULT_SMA_CONFIG`, `INDICATOR_DEFINITIONS`
 - **Calculations & Utilities**: `calculateSma`, `calculateEma`
@@ -34,3 +34,8 @@ Exported via `@/src/modules/indicators`:
 ## Verification
 
 - Verified via black-box test suite in [`tests/`](./tests/).
+
+## Governing ADRs
+
+- [ADR-0001: Modular Architecture & Vertical Domain Slices](../../../docs/adr/0001-modular-architecture.md) — Architecture & Layout
+- [ADR-0012: Single-Owner Boundaries and Layered Guardrail Pipeline](../../../docs/adr/0012-single-owner-boundaries-and-layered-guardrail-pipeline.md) — Tooling & Governance

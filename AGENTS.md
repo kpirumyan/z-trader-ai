@@ -1,23 +1,31 @@
 # Z-Trader
 
-**Z-Trader** is a high-performance, multi-window financial trading and market analysis terminal (charts, order book, time & sales, indicators) running in Next.js.
+Multi-window trading and market-analysis terminal (charts, order book, time & sales, indicators). All code is written by AI agents: you own each task end-to-end, including tests and verification.
 
-<rule id="ui-design-guidelines" severity="MANDATORY">
-  <summary>When designing, specifying, or implementing UI components or layout, DESIGN.md is the single source of truth for color tokens, themes, typography, and density.</summary>
-  <list type="checklist">
-    <item>Architects must incorporate design tokens and theme requirements from DESIGN.md into the task contract.</item>
-    <item>Coders must strictly follow DESIGN.md tokens and dark/light theme invariants without hardcoding rogue styles.</item>
-    <item>Reviewers must verify that UI changes conform to DESIGN.md and task contracts.</item>
-  </list>
-</rule>
+## Stack
 
-<rule id="discussion-first" severity="MANDATORY">
-  Never edit files or make decisions for the developer when they ask questions, seek clarification, or discuss options. Answer in conversational text first, explain trade-offs, and wait for explicit approval before modifying any workspace files, specifications, or rules.
-</rule>
+- pnpm · Next.js 16 · React 19 (React Compiler) · TypeScript
+- Charts: lightweight-charts v5 (TradingView)
+- Styling: CSS Modules · clsx (no Tailwind / UI kits)
+- State: Zustand 5 (domain-scoped stores) · Validation: Zod 4 at system boundaries (market-data ingress, storage persistence)
+- Tests: Vitest 5 + Testing Library (unit, integration) · Playwright (E2E)
+- Boundaries & hygiene: dependency-cruiser · ESLint · Knip
+- Agent observability: Langfuse
 
-<rule id="build-in-non-sandbox" severity="REGULAR">
-  Never run `pnpm build` and `pnpmp test:e2e` in sandbox environment.
-</rule>
+## Rules
+
+- Never treat an ADR as the absolute, final authority. You should always follow best practices. If your decisions conflict with an ADR, you must bring the matter up for discussion.
+- A change is done only when `pnpm check:docs` passes for changes limited to `docs/` and `*.md` files, or `pnpm check:fast` passes for any other change; UI or user-flow changes also require `pnpm test:e2e`.
+
+## Context Map
+
+Open a file only when its trigger applies; treat links inside it the same way.
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — brainstorming or designing a solution; adding a new feature or refactoring; changing cross-module data flow; creating, moving or deleting files; locating where code lives.
+- [docs/adr/README.md](docs/adr/README.md) — before proposing/designing an approach or changing a module's behavior, dependencies, patterns, or cross-module contracts (check active rules and prior accepted/rejected/superseded decisions); making or reversing an architectural decision.
+- [DESIGN.md](DESIGN.md) — changing anything visible: styles, colors, typography, layout, component appearance, logos.
+- [PLANS.md](PLANS.md) — only when the user explicitly refers to a plan, roadmap, or this file.
+- [TASKS.md](TASKS.md) — only when the user explicitly asks to check, pick up from, or update the task list / backlog.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

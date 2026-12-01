@@ -51,36 +51,23 @@ function buildTranscriptLines(prompt: string, response: string, createdAtBase: s
 
 describe("spool: cursor, write-ahead spool, and cross-session Maildir draining", () => {
   it("resolves spool directory across Antigravity brain paths and temp test layouts", () => {
+    const fsRoot = path.parse(process.cwd()).root;
+    const expectedBrainRoot = path.join(fsRoot, "Users", "Dev", ".gemini", "antigravity", "brain");
+    const expectedSpoolDir = path.join(expectedBrainRoot, ".langfuse-spool");
+
     const antigravityTranscript = path.join(
-      "C:",
-      "Users",
-      "Dev",
-      ".gemini",
-      "antigravity",
-      "brain",
+      expectedBrainRoot,
       "conv-123",
       ".system_generated",
       "logs",
       "transcript.jsonl",
     );
 
-    expect(resolveSpoolDir({ transcriptPath: antigravityTranscript })).toBe(
-      path.join("C:", "Users", "Dev", ".gemini", "antigravity", "brain", ".langfuse-spool"),
-    );
+    expect(resolveSpoolDir({ transcriptPath: antigravityTranscript })).toBe(expectedSpoolDir);
 
-    const antigravityArtifact = path.join(
-      "C:",
-      "Users",
-      "Dev",
-      ".gemini",
-      "antigravity",
-      "brain",
-      "conv-456",
-    );
+    const antigravityArtifact = path.join(expectedBrainRoot, "conv-456");
 
-    expect(resolveSpoolDir({ artifactDirectoryPath: antigravityArtifact })).toBe(
-      path.join("C:", "Users", "Dev", ".gemini", "antigravity", "brain", ".langfuse-spool"),
-    );
+    expect(resolveSpoolDir({ artifactDirectoryPath: antigravityArtifact })).toBe(expectedSpoolDir);
 
     expect(resolveSpoolDir({ homeDir: "/home/dev" })).toBe(
       path.join("/home/dev", ".gemini", "antigravity", "brain", ".langfuse-spool"),

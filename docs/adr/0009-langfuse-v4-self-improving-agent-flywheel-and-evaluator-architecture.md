@@ -1,7 +1,7 @@
 ---
 id: "ADR-0009"
 title: "Langfuse v4 Self-Improving Agent Flywheel and Evaluator Architecture"
-status: "accepted"
+status: "superseded by ADR-0015"
 date: "2026-11-16"
 decision-makers:
   - "Product Owner"
@@ -18,7 +18,7 @@ enforced_by:
   - ".agents/skills/langfuse/SKILL.md"
   - ".agents/skills/adr/scripts/adr-cli.ts"
 supersedes: "ADR-0008"
-superseded_by: null
+superseded_by: "ADR-0015"
 ---
 
 # ADR-0009: Langfuse v4 Self-Improving Agent Flywheel and Evaluator Architecture

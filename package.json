@@ -22,6 +22,7 @@
     "lint:md": "markdownlint-cli2 \"**/*.md\"",
     "depcruise": "depcruise src tests --config .dependency-cruiser.cjs",
     "knip": "knip && knip --production --dependencies --files",
+    "dup:check": "pnpm dlx jscpd src/modules src/shared src/composition --min-lines 8 --min-tokens 70 --ignore \"**/*.test.*,**/*.spec.*,**/*.module.css,**/*.css,**/*.md,**/constants.ts,**/types.ts,**/schema.ts,**/index.ts\" --reporters console,html --output reports/jscpd",
     "adr": "node .agents/skills/adr/scripts/adr-cli.ts",
     "adr:check": "node .agents/skills/adr/scripts/adr-cli.ts check",
     "format": "prettier --write .",

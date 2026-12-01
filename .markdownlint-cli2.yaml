@@ -16,6 +16,8 @@ ignores:
   - coverage
   - test-results
   - playwright-report
+  - reports
+  - .stryker-tmp
   - .agents/skills/agent-browser
   - .agents/skills/find-skills
   - .agents/skills/langfuse

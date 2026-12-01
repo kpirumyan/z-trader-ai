@@ -1,0 +1,42 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "packageManager": "pnpm",
+  "testRunner": "vitest",
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "coverageAnalysis": "perTest",
+  "cleanTempDir": "always",
+  "vitest": {
+    "configFile": "vitest.config.mts",
+    "related": true
+  },
+  "ignorePatterns": [
+    "/.next",
+    "/out",
+    "/build",
+    "/coverage",
+    "/test-results",
+    "/playwright-report",
+    "/tests",
+    "/.agents",
+    "/scripts",
+    "/docs",
+    "/public",
+    "/reports",
+    ".env*"
+  ],
+  "mutate": [
+    "src/modules/*/model/**/*.ts",
+    "!src/modules/chart/model/use-chart.ts",
+    "src/modules/*/schema.ts",
+    "src/shared/**/*.ts",
+    "!src/shared/**/index.ts",
+    "!src/shared/**/types.ts",
+    "!src/shared/**/constants.ts",
+    "!src/shared/**/tests/**"
+  ],
+  "reporters": ["progress", "clear-text", "html"],
+  "htmlReporter": {
+    "fileName": "reports/mutation/index.html"
+  },
+  "incrementalFile": "reports/mutation/stryker-incremental.json"
+}

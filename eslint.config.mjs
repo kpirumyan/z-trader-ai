@@ -403,6 +403,8 @@ const eslintConfig = defineConfig([
     "coverage/**",
     "test-results/**",
     "playwright-report/**",
+    "reports/**",
+    ".stryker-tmp/**",
     "next-env.d.ts",
   ]),
 ]);

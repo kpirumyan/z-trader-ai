@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: { tsconfigPaths: true },
   test: {
+    restoreMocks: true,
     environment: "jsdom",
     include: [
       ".agents/evals/tests/**/*.test.ts",

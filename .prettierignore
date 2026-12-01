@@ -4,6 +4,8 @@ build
 coverage
 test-results
 playwright-report
+reports
+.stryker-tmp
 node_modules
 pnpm-lock.yaml
 .agents/skills/agent-browser

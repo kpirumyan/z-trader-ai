@@ -10,10 +10,13 @@ export const DEFAULT_TIMEOUT_MS = 4500;
 export const LINK_ANCHOR_SPAN_NAME = "__langfuse_link_anchor__";
 
 type NodeSdkIdGenerator = NonNullable<ConstructorParameters<typeof NodeSDK>[0]>["idGenerator"];
+type SpanProcessorLike = NonNullable<
+  NonNullable<ConstructorParameters<typeof NodeSDK>[0]>["spanProcessors"]
+>[number];
 
 let pendingDeterministicSpanId: string | undefined;
 
-function deriveDeterministicSpanId(seed: string): string {
+export function deriveDeterministicSpanId(seed: string): string {
   const hex = crypto.createHash("sha256").update(seed).digest("hex").slice(0, 16);
 
   return hex === "0000000000000000" ? "0000000000000001" : hex;
@@ -67,6 +70,8 @@ export function startTracingSession(options: {
   dryRun: boolean;
   spanExporter?: SpanExporterLike;
   availableSkills?: SkillReference[];
+  environment?: string;
+  extraSpanProcessors?: SpanProcessorLike[];
 }): TracingSession {
   const exporter = options.spanExporter ?? (options.dryRun ? createNoopSpanExporter() : undefined);
   const processor = new LangfuseSpanProcessor({
@@ -76,7 +81,7 @@ export function startTracingSession(options: {
     secretKey: process.env.LANGFUSE_SECRET_KEY ?? "sk-lf-dry-run",
     baseUrl: process.env.LANGFUSE_BASE_URL ?? process.env.LANGFUSE_HOST,
     release: options.release,
-    environment: process.env.LANGFUSE_TRACING_ENVIRONMENT ?? "development",
+    environment: options.environment ?? process.env.LANGFUSE_TRACING_ENVIRONMENT ?? "development",
     ...(options.availableSkills && options.availableSkills.length > 0
       ? { skills: { available: options.availableSkills } }
       : {}),
@@ -87,7 +92,7 @@ export function startTracingSession(options: {
   });
 
   const sdk = new NodeSDK({
-    spanProcessors: [processor],
+    spanProcessors: [...(options.extraSpanProcessors ?? []), processor],
     logRecordProcessors: [],
     autoDetectResources: false,
     idGenerator: deterministicIdGenerator,

@@ -7,22 +7,22 @@ import {
   resetTracingProvider,
   startTracingSession,
   type TracingSession,
-} from "./instrumentation.ts";
-import { createTurnTraceId, emitLinkedSubagentTurn, emitRootObservation } from "./observations.ts";
+} from "../instrumentation.ts";
+import { createTurnTraceId, emitLinkedSubagentTurn, emitRootObservation } from "../observations.ts";
 import {
   createFilesystemSubagentResolver,
   extractParentConversationFromTranscript,
   parseJsonlSteps,
   parseTranscriptTurns,
   resolveFullTranscriptPath,
-} from "./parser/index.ts";
+} from "../parser/index.ts";
 import {
   emitHookWarning,
   hasLangfuseCredentials,
   maybeLoadEnvLocal,
   resolveDryRunFlag,
-} from "./runtime.ts";
-import { discoverAvailableSkills, resolveDefaultSkillDirs } from "./skills.ts";
+} from "../runtime.ts";
+import { discoverAvailableSkills, resolveDefaultSkillDirs } from "../skills.ts";
 import {
   acquireSpoolLockWithRetry,
   advanceCursorForTurns,
@@ -43,15 +43,15 @@ import {
   writePendingSpool,
   writeSubagentLink,
   type SpoolLockHandle,
-} from "./spool/index.ts";
-import { computeContextAnchor } from "./versioning.ts";
+} from "../spool/index.ts";
+import { computeContextAnchor } from "../versioning.ts";
 
 import type {
   RunStopHookOptions,
   RunStopHookResult,
   StopHookInput,
   SubagentLinkRecord,
-} from "./types.ts";
+} from "../types.ts";
 
 const MIN_REMAINING_BUDGET_MS = 500;
 

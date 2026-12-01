@@ -25,6 +25,7 @@
     "dup:check": "pnpm dlx jscpd src/modules src/shared src/composition --min-lines 8 --min-tokens 70 --ignore \"**/*.test.*,**/*.spec.*,**/*.module.css,**/*.css,**/*.md,**/constants.ts,**/types.ts,**/schema.ts,**/index.ts\" --reporters console,html --output reports/jscpd",
     "adr": "node .agents/skills/adr/scripts/adr-cli.ts",
     "adr:check": "node .agents/skills/adr/scripts/adr-cli.ts check",
+    "eval:experiment": "node .agents/tracing/exporters/experiment-exporter.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check:docs": "node scripts/check.ts docs",

@@ -1,4 +1,4 @@
-export { runStopHook } from "./exporter.ts";
+export { runStopHook } from "./exporters/index.ts";
 export { createTurnTraceId } from "./observations.ts";
 export { runSessionStartHook } from "./session-start-hook.ts";
 export { discoverAvailableSkills } from "./skills.ts";

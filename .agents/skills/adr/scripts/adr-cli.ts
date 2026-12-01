@@ -791,7 +791,7 @@ function resolveBaseRefs(
     return [];
   }
 
-  const rawExplicit = explicitBaseRef?.trim() || process.env.ADR_BASE_REF?.trim() || "";
+  const rawExplicit = explicitBaseRef?.trim() || "";
   const hasExplicitRef = rawExplicit.length > 0 && rawExplicit !== ZERO_SHA;
   const refs: ResolvedBaseRef[] = [];
   const seenShas = new Set<string>();
@@ -1538,7 +1538,9 @@ function main(): void {
       break;
 
     case "check":
-      cmdCheck({ baseRef: typeof parsed.base === "string" ? parsed.base : undefined });
+      cmdCheck({
+        baseRef: typeof parsed.base === "string" ? parsed.base : process.env.ADR_BASE_REF,
+      });
       break;
 
     case "new":

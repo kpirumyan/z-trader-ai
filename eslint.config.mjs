@@ -6,6 +6,7 @@ import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 import prettierConfig from "eslint-config-prettier";
 import reactHooks from "eslint-plugin-react-hooks";
+import sonarjs from "eslint-plugin-sonarjs";
 import tseslint from "typescript-eslint";
 
 const STYLESHEET_EXT_RE = /\.(css|scss|sass|less)(?:\?.*)?$/i;
@@ -259,6 +260,7 @@ const eslintConfig = defineConfig([
     plugins: {
       "@stylistic": stylistic,
       "english-code": englishCodePlugin,
+      sonarjs,
       "style-policy": stylePolicyPlugin,
     },
     settings: {
@@ -268,6 +270,14 @@ const eslintConfig = defineConfig([
       "english-code/only-english": "error",
       "style-policy/only-module-css": "error",
       ...reactHooks.configs.flat["recommended-latest"].rules,
+      "sonarjs/no-identical-functions": "error",
+      "sonarjs/no-duplicated-branches": "error",
+      "sonarjs/no-all-duplicated-branches": "error",
+      "sonarjs/no-identical-expressions": "error",
+      "sonarjs/no-ignored-return": "error",
+      "sonarjs/no-collection-size-mischeck": "error",
+      "sonarjs/no-collapsible-if": "error",
+      "sonarjs/prefer-single-boolean-return": "error",
       "import/order": [
         "error",
         {
@@ -390,9 +400,18 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}"],
+    rules: {
+      "sonarjs/cognitive-complexity": ["error", 15],
+      "sonarjs/no-nested-conditional": "error",
+    },
+  },
+  {
     files: ["**/*.test.{ts,tsx,mts,cts}", "**/*.spec.{ts,tsx,mts,cts}"],
     rules: {
       "@typescript-eslint/unbound-method": "off",
+      "sonarjs/no-identical-functions": "off",
     },
   },
   prettierConfig,

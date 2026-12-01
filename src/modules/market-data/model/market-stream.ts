@@ -279,78 +279,25 @@ class MarketDataStreamServiceImpl implements MarketStreamService {
   private handleFeedError = (error: Error): void => {
     if (this.isDisconnected) return;
 
-    let targetTopic: MarketTopic | string | undefined;
-    let targetSymbol: string | undefined;
-
-    if (typeof error === "object" && error !== null) {
-      if ("topic" in error) {
-        const rawTopic = (error as { topic: unknown }).topic;
-
-        if (typeof rawTopic === "string") {
-          targetTopic = rawTopic;
-        } else if (
-          typeof rawTopic === "object" &&
-          rawTopic !== null &&
-          "symbol" in rawTopic &&
-          "channel" in rawTopic
-        ) {
-          targetTopic = rawTopic as MarketTopic;
-        }
-      }
-
-      if ("symbol" in error) {
-        const rawSymbol = (error as { symbol: unknown }).symbol;
-
-        if (typeof rawSymbol === "string") {
-          targetSymbol = rawSymbol;
-        }
-      }
-    }
-
-    if (!targetSymbol && targetTopic) {
-      targetSymbol = typeof targetTopic === "string" ? targetTopic : targetTopic.symbol;
-    }
-
-    let notifiedAny = false;
+    const { targetTopic, targetSymbol } = extractErrorTarget(error);
 
     if (targetTopic || targetSymbol) {
+      let notifiedAny = false;
+
       for (const state of this.topics.values()) {
-        const matchTopic =
-          typeof targetTopic === "object" && targetTopic !== null
-            ? state.topic.symbol === targetTopic.symbol &&
-              state.topic.channel === targetTopic.channel &&
-              (!targetTopic.timeframe || state.topic.timeframe === targetTopic.timeframe)
-            : false;
-
-        const matchSymbol = targetSymbol ? state.topic.symbol === targetSymbol : false;
-
-        if (matchTopic || matchSymbol) {
-          const handlers = Array.from(state.errorHandlers);
-
-          for (const handler of handlers) {
-            try {
-              handler(error);
-              notifiedAny = true;
-            } catch (err) {
-              console.error("[MarketStreamService] Error in onError handler:", err);
-            }
-          }
+        if (
+          matchesErrorTarget(state.topic, targetTopic, targetSymbol) &&
+          notifyErrorHandlers(state.errorHandlers, error)
+        ) {
+          notifiedAny = true;
         }
       }
+
+      if (notifiedAny) return;
     }
 
-    if (!notifiedAny) {
-      for (const state of this.topics.values()) {
-        const handlers = Array.from(state.errorHandlers);
-
-        for (const handler of handlers) {
-          try {
-            handler(error);
-          } catch (err) {
-            console.error("[MarketStreamService] Error in onError handler:", err);
-          }
-        }
-      }
+    for (const state of this.topics.values()) {
+      notifyErrorHandlers(state.errorHandlers, error);
     }
   };
 
@@ -372,6 +319,79 @@ class MarketDataStreamServiceImpl implements MarketStreamService {
         return null;
     }
   }
+}
+
+interface ErrorTarget {
+  targetTopic?: MarketTopic | string;
+  targetSymbol?: string;
+}
+
+function isMarketTopicLike(value: unknown): value is MarketTopic {
+  return typeof value === "object" && value !== null && "symbol" in value && "channel" in value;
+}
+
+function extractErrorTarget(error: Error): ErrorTarget {
+  if (typeof error !== "object" || error === null) {
+    return {};
+  }
+
+  let targetTopic: MarketTopic | string | undefined;
+
+  if ("topic" in error) {
+    const rawTopic = (error as { topic: unknown }).topic;
+
+    if (typeof rawTopic === "string" || isMarketTopicLike(rawTopic)) {
+      targetTopic = rawTopic;
+    }
+  }
+
+  let targetSymbol: string | undefined;
+
+  if ("symbol" in error) {
+    const rawSymbol = (error as { symbol: unknown }).symbol;
+
+    if (typeof rawSymbol === "string") {
+      targetSymbol = rawSymbol;
+    }
+  }
+
+  if (!targetSymbol && targetTopic) {
+    targetSymbol = typeof targetTopic === "string" ? targetTopic : targetTopic.symbol;
+  }
+
+  return { targetTopic, targetSymbol };
+}
+
+function matchesErrorTarget(
+  topic: MarketTopic,
+  targetTopic?: MarketTopic | string,
+  targetSymbol?: string,
+): boolean {
+  const matchTopic =
+    typeof targetTopic === "object" &&
+    targetTopic !== null &&
+    topic.symbol === targetTopic.symbol &&
+    topic.channel === targetTopic.channel &&
+    (!targetTopic.timeframe || topic.timeframe === targetTopic.timeframe);
+
+  const matchSymbol = targetSymbol ? topic.symbol === targetSymbol : false;
+
+  return matchTopic || matchSymbol;
+}
+
+function notifyErrorHandlers(handlers: ReadonlySet<ErrorHandler>, error: Error): boolean {
+  let notifiedAny = false;
+
+  for (const handler of Array.from(handlers)) {
+    try {
+      handler(error);
+      notifiedAny = true;
+    } catch (err) {
+      console.error("[MarketStreamService] Error in onError handler:", err);
+    }
+  }
+
+  return notifiedAny;
 }
 
 export function createMarketStreamService(feed?: MarketDataFeed): MarketStreamService {

@@ -19,5 +19,22 @@ export default defineConfig({
       "src/composition/**/tests/**/*.test.{ts,tsx}",
     ],
     exclude: ["tests/e2e/**", "**/node_modules/**"],
+    coverage: {
+      provider: "v8",
+      reportsDirectory: "./coverage",
+      reporter: ["text", "html", "json-summary"],
+      include: [
+        "src/modules/**/*.{ts,tsx}",
+        "src/shared/**/*.{ts,tsx}",
+        "src/composition/**/*.{ts,tsx}",
+      ],
+      exclude: [
+        "**/*.d.ts",
+        "src/**/index.ts",
+        "src/**/types.ts",
+        "src/**/types/**",
+        "src/**/tests/**",
+      ],
+    },
   },
 });

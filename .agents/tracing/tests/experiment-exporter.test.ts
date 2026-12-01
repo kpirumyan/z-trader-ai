@@ -233,6 +233,12 @@ describe("export-experiment runner", () => {
 
       expect(childSpans.length).toBeGreaterThanOrEqual(3);
 
+      const genSpan = childSpans.find((span) => span.name === "llm-generation");
+
+      expect(genSpan?.attributes[LangfuseOtelSpanAttributes.OBSERVATION_MODEL]).toBe(
+        "gemini-4-neon",
+      );
+
       for (const child of childSpans) {
         expect(child.traceId).toBe(rootSpan?.traceId);
         expect(child.attributes[LangfuseOtelSpanAttributes.ENVIRONMENT]).toBe("experiment");

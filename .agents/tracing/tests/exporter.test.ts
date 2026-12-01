@@ -575,7 +575,7 @@ describe("exporter: end-to-end Langfuse OTel export", () => {
       expect(genSpan).toBeDefined();
 
       expect(genSpan?.attributes[LangfuseOtelSpanAttributes.OBSERVATION_MODEL]).toBe(
-        "gemini-3.8-flash-high",
+        "gemini-3.8-flash",
       );
 
       expect(rootSpans[0]?.attributes[LangfuseOtelSpanAttributes.OBSERVATION_LEVEL]).toBe(

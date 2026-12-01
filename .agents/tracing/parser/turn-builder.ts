@@ -1,6 +1,6 @@
 import { classifySystemMessageName, classifyToolCall } from "./classifier.ts";
 import { parseJsonlSteps } from "./jsonl-reader.ts";
-import { parseUserSettingsChanges } from "./settings-parser.ts";
+import { parseModelIdentifier, parseUserSettingsChanges } from "./settings-parser.ts";
 import {
   deriveSubagentObservationName,
   extractSubagentConversationIds,
@@ -19,6 +19,7 @@ import type {
   ParsedChildObservation,
   ParsedEventObservation,
   ParsedGenerationObservation,
+  ParsedModelIdentifier,
   ParsedSettingsChange,
   ParsedToolObservation,
   ParsedTurnTrace,
@@ -147,6 +148,7 @@ interface ParsedStepSequenceResult {
   lastAssistantContent: string;
   lastGenerationLevel?: "DEFAULT" | "WARNING" | "ERROR";
   lastGenerationStatusMessage?: string;
+  lastResolvedModelInfo?: ParsedModelIdentifier;
   generationCount: number;
   toolCount: number;
   errorCount: number;
@@ -165,11 +167,14 @@ function buildSettingsEvents(
     const eventTime = new Date(turnStartTime.getTime() + idx);
     const isModelChange =
       Boolean(change.normalizedModel) || /^model(?:\s*selection)?$/i.test(change.setting);
+    const parsedModel = isModelChange ? parseModelIdentifier(change.to) : undefined;
     const payload: Record<string, unknown> = {
       setting: change.setting,
       ...(change.from ? { from: change.from } : {}),
       to: change.to,
       ...(change.normalizedModel ? { model: change.normalizedModel } : {}),
+      ...(parsedModel?.reasoningEffort ? { reasoningEffort: parsedModel.reasoningEffort } : {}),
+      ...(parsedModel?.tiered ? { tiered: true } : {}),
     };
 
     return {
@@ -189,13 +194,24 @@ function buildSettingsEvents(
   });
 }
 
+function resolveDefaultModelInfo(modelName?: string): ParsedModelIdentifier {
+  const parsed = modelName ? parseModelIdentifier(modelName) : undefined;
+
+  return (
+    parsed ?? {
+      model: "antigravity-model",
+      rawModel: "antigravity-model",
+    }
+  );
+}
+
 function parseStepSequence(
   steps: RawTranscriptStep[],
   promptText: string,
   options: ParseTranscriptOptions,
   visited: Set<string>,
   initialHistory: ChatMessage[] = [],
-  effectiveModelName = options.modelName?.trim() || "antigravity-model",
+  effectiveModelInfo: ParsedModelIdentifier = resolveDefaultModelInfo(options.modelName),
   initialEvents: ParsedEventObservation[] = [],
 ): ParsedStepSequenceResult {
   const children: ParsedChildObservation[] = [];
@@ -215,11 +231,11 @@ function parseStepSequence(
     event: 0,
   };
   const tags = new Set<string>();
-  const modelName = effectiveModelName;
 
   let lastAssistantContent = "";
   let lastGenerationLevel: "DEFAULT" | "WARNING" | "ERROR" | undefined;
   let lastGenerationStatusMessage: string | undefined;
+  let lastResolvedModelInfo: ParsedModelIdentifier | undefined;
   let generationCount = 0;
   let toolCount = 0;
   let errorCount = 0;
@@ -411,9 +427,26 @@ function parseStepSequence(
       lastAssistantContent = contentText;
     }
 
+    const stepModelInfo = step.model?.trim() ? parseModelIdentifier(step.model) : undefined;
+    const resolvedModelInfo = stepModelInfo ?? effectiveModelInfo;
+
+    lastResolvedModelInfo = resolvedModelInfo;
+
     const genMetadata: Record<string, unknown> = {
       stepIndex: step.step_index,
     };
+
+    if (resolvedModelInfo.reasoningEffort) {
+      genMetadata.reasoningEffort = resolvedModelInfo.reasoningEffort;
+    }
+
+    if (resolvedModelInfo.tiered) {
+      genMetadata.tiered = true;
+    }
+
+    if (resolvedModelInfo.rawModel !== resolvedModelInfo.model) {
+      genMetadata.rawModel = resolvedModelInfo.rawModel;
+    }
 
     if (step.thinking?.trim()) {
       genMetadata.thinking = step.thinking.trim();
@@ -423,7 +456,7 @@ function parseStepSequence(
       type: "generation",
       name: "llm-generation",
       stepIndex: step.step_index,
-      model: modelName,
+      model: resolvedModelInfo.model,
       startTime: genStartTime,
       endTime: genEndTime,
       input: [...history],
@@ -436,7 +469,7 @@ function parseStepSequence(
       usageDetails: {
         input: inputTokens,
         output: outputTokens,
-        ...(cacheReadTokens > 0 ? { cache_read_input_tokens: cacheReadTokens } : {}),
+        ...(cacheReadTokens > 0 ? { input_cache_read: cacheReadTokens } : {}),
         total: stepTotalTokens,
       },
       metadata: genMetadata,
@@ -540,7 +573,7 @@ function parseStepSequence(
 
             const subTurns = parseTranscriptTurns(childTranscriptRaw, {
               ...options,
-              modelName: effectiveModelName,
+              modelName: effectiveModelInfo.rawModel,
               conversationId: candidateSubId,
               terminationReason: undefined,
               afterStepIndex: undefined,
@@ -669,6 +702,7 @@ function parseStepSequence(
     lastAssistantContent,
     ...(lastGenerationLevel ? { lastGenerationLevel } : {}),
     ...(lastGenerationStatusMessage ? { lastGenerationStatusMessage } : {}),
+    ...(lastResolvedModelInfo ? { lastResolvedModelInfo } : {}),
     generationCount,
     toolCount,
     errorCount,
@@ -730,7 +764,7 @@ export function parseTranscriptTurns(
 
   const parsedTurns: ParsedTurnTrace[] = [];
   let cumulativeSessionHistory: ChatMessage[] = [];
-  let activeModelName = options.modelName?.trim() || "antigravity-model";
+  let activeModelInfo = resolveDefaultModelInfo(options.modelName);
   let previousTurnContext: { input: string; output: string } | undefined;
 
   for (let idx = 0; idx < turnSlices.length; idx++) {
@@ -758,7 +792,10 @@ export function parseTranscriptTurns(
 
     for (const change of settingsChanges) {
       if (change.normalizedModel) {
-        activeModelName = change.normalizedModel;
+        activeModelInfo = parseModelIdentifier(change.to) ?? {
+          model: change.normalizedModel,
+          rawModel: change.normalizedModel,
+        };
       }
     }
 
@@ -774,9 +811,15 @@ export function parseTranscriptTurns(
       options,
       visited,
       cumulativeSessionHistory,
-      activeModelName,
+      activeModelInfo,
       initialEvents,
     );
+
+    const turnModelInfo = sequence.lastResolvedModelInfo ?? activeModelInfo;
+
+    if (sequence.lastResolvedModelInfo) {
+      activeModelInfo = sequence.lastResolvedModelInfo;
+    }
 
     const nextSlice = turnSlices[idx + 1];
     const supersededBeforeGeneration =
@@ -862,7 +905,9 @@ export function parseTranscriptTurns(
       turnIndex,
       startStepIndex,
       endStepIndex,
-      model: activeModelName,
+      model: turnModelInfo.model,
+      ...(turnModelInfo.reasoningEffort ? { reasoningEffort: turnModelInfo.reasoningEffort } : {}),
+      ...(turnModelInfo.tiered ? { tiered: true } : {}),
       generationCount: sequence.generationCount,
       toolCount: sequence.toolCount,
       errorCount: sequence.errorCount,

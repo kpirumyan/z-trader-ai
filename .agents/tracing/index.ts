@@ -47,6 +47,7 @@ export {
   normalizeModelIdentifier,
   parseIsoTimestamp,
   parseJsonlSteps,
+  parseModelIdentifier,
   parseTranscriptTurns,
   parseUserSettingsChanges,
   resolveFullTranscriptPath,

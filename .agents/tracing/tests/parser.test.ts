@@ -25,6 +25,7 @@ import {
   normalizeModelIdentifier,
   parseIsoTimestamp,
   parseJsonlSteps,
+  parseModelIdentifier,
   parseTranscriptTurns,
   parseUserSettingsChanges,
   resolveFullTranscriptPath,
@@ -368,7 +369,7 @@ describe("parseTranscriptTurns", () => {
       expect(gen1.usageDetails).toEqual({
         input: 1200,
         output: 150,
-        cache_read_input_tokens: 800,
+        input_cache_read: 800,
         total: 2150,
       });
 
@@ -1440,12 +1441,26 @@ describe("semantic observation classification", () => {
 });
 
 describe("USER_SETTINGS_CHANGE parsing and model tracking", () => {
-  it("normalizes display model names and parses Antigravity settings changes", () => {
-    expect(normalizeModelIdentifier("Gemini 3.8 Flash (Low)")).toBe("gemini-3.8-flash-low");
-    expect(normalizeModelIdentifier("Gemini 3.8 Flash (High)")).toBe("gemini-3.8-flash-high");
-    expect(normalizeModelIdentifier("Gemini 4 Hydrogen (High)")).toBe("gemini-4-hydrogen-high");
+  it("normalizes display model names into canonical Langfuse IDs and parses Antigravity settings changes", () => {
+    expect(normalizeModelIdentifier("Gemini 3.8 Flash (Low)")).toBe("gemini-3.8-flash");
+    expect(normalizeModelIdentifier("Gemini 3.8 Flash (High)")).toBe("gemini-3.8-flash");
+    expect(normalizeModelIdentifier("Gemini 4 Hydrogen (High)")).toBe("gemini-4-hydrogen");
+    expect(normalizeModelIdentifier("gemini-4-hydrogen-tiered-xhigh")).toBe("gemini-4-hydrogen");
+    expect(normalizeModelIdentifier("Gemini 3.1 Pro (High)")).toBe("gemini-3.1-pro-preview");
+    expect(normalizeModelIdentifier("Gemini 3 Flash (Low)")).toBe("gemini-3-flash-preview");
+    expect(normalizeModelIdentifier("Claude Opus 5.5 (High)")).toBe("claude-opus-5-5");
+    expect(normalizeModelIdentifier("Claude Sonnet 4.6 (Thinking)")).toBe("claude-sonnet-4-6");
+    expect(normalizeModelIdentifier("GPT 5.4 (High)")).toBe("gpt-5.4");
+    expect(normalizeModelIdentifier("qwen-max")).toBe("qwen-max");
     expect(normalizeModelIdentifier("Gemini 4 Argon")).toBe("gemini-4-argon");
     expect(normalizeModelIdentifier("None")).toBeUndefined();
+
+    expect(parseModelIdentifier("gemini-4-hydrogen-tiered-xhigh")).toEqual({
+      model: "gemini-4-hydrogen",
+      rawModel: "gemini-4-hydrogen-tiered-xhigh",
+      reasoningEffort: "xhigh",
+      tiered: true,
+    });
 
     const parsed: ParsedSettingsChange[] = parseUserSettingsChanges(
       [
@@ -1460,7 +1475,7 @@ describe("USER_SETTINGS_CHANGE parsing and model tracking", () => {
         from: "Gemini 3.8 Flash (Low)",
         to: "Gemini 3.8 Flash (High)",
         raw: "The user changed setting `Model Selection` from Gemini 3.8 Flash (Low) to Gemini 3.8 Flash (High).",
-        normalizedModel: "gemini-3.8-flash-high",
+        normalizedModel: "gemini-3.8-flash",
       },
       {
         setting: "Terminal Policy",
@@ -1573,7 +1588,8 @@ describe("USER_SETTINGS_CHANGE parsing and model tracking", () => {
     const turn3 = turns[2];
     const turn4 = turns[3];
 
-    expect(turn1.metadata.model).toBe("gemini-3.8-flash-low");
+    expect(turn1.metadata.model).toBe("gemini-3.8-flash");
+    expect(turn1.metadata.reasoningEffort).toBe("low");
 
     expect(turn1.children.map((c) => `${c.type}:${c.name}`)).toEqual([
       "event:settings:model-change",
@@ -1588,7 +1604,8 @@ describe("USER_SETTINGS_CHANGE parsing and model tracking", () => {
     expect(turn2.output).toBe("");
     expect(turn2.level).toBe("WARNING");
     expect(turn2.statusMessage).toBe("Interrupted before model generation");
-    expect(turn2.metadata.model).toBe("gemini-3.8-flash-high");
+    expect(turn2.metadata.model).toBe("gemini-3.8-flash");
+    expect(turn2.metadata.reasoningEffort).toBe("high");
     expect(turn2.metadata.interrupted).toBe(true);
     expect(turn2.metadata.userSettingsChange).toContain("Gemini 3.8 Flash (High)");
 
@@ -1617,7 +1634,8 @@ describe("USER_SETTINGS_CHANGE parsing and model tracking", () => {
         setting: "Model Selection",
         from: "Gemini 3.8 Flash (Low)",
         to: "Gemini 3.8 Flash (High)",
-        model: "gemini-3.8-flash-high",
+        model: "gemini-3.8-flash",
+        reasoningEffort: "high",
       });
     }
 
@@ -1625,7 +1643,8 @@ describe("USER_SETTINGS_CHANGE parsing and model tracking", () => {
     expect(turn3.startStepIndex).toBe(12);
     expect(turn3.endStepIndex).toBe(13);
     expect(turn3.startTime.toISOString()).toBe("2026-11-15T14:56:25.000Z");
-    expect(turn3.metadata.model).toBe("gemini-3.8-flash-high");
+    expect(turn3.metadata.model).toBe("gemini-3.8-flash");
+    expect(turn3.metadata.reasoningEffort).toBe("high");
     expect(turn3.children.map((c) => `${c.type}:${c.name}`)).toEqual(["generation:llm-generation"]);
 
     const turn3Gen = turn3.children[0];
@@ -1633,7 +1652,9 @@ describe("USER_SETTINGS_CHANGE parsing and model tracking", () => {
     expect(turn3Gen.type).toBe("generation");
 
     if (turn3Gen.type === "generation") {
-      expect(turn3Gen.model).toBe("gemini-3.8-flash-high");
+      expect(turn3Gen.model).toBe("gemini-3.8-flash");
+      expect(turn3Gen.metadata.reasoningEffort).toBe("high");
+      expect(turn3Gen.metadata.rawModel).toBe("gemini-3.8-flash-high");
 
       expect(turn3Gen.input).toEqual([
         { role: "user", content: "hello" },
@@ -1643,13 +1664,14 @@ describe("USER_SETTINGS_CHANGE parsing and model tracking", () => {
     }
 
     expect(turn4.turnIndex).toBe(4);
-    expect(turn4.metadata.model).toBe("gemini-3.8-flash-high");
+    expect(turn4.metadata.model).toBe("gemini-3.8-flash");
+    expect(turn4.metadata.reasoningEffort).toBe("high");
     expect(turn4.children.map((c) => `${c.type}:${c.name}`)).toEqual(["generation:llm-generation"]);
 
     const turn4Gen = turn4.children[0];
 
     if (turn4Gen.type === "generation") {
-      expect(turn4Gen.model).toBe("gemini-3.8-flash-high");
+      expect(turn4Gen.model).toBe("gemini-3.8-flash");
     }
 
     // Incremental export after step 17 with a stale hook modelName still resolves the switched model
@@ -1661,12 +1683,64 @@ describe("USER_SETTINGS_CHANGE parsing and model tracking", () => {
 
     expect(incremental).toHaveLength(1);
     expect(incremental[0].turnIndex).toBe(4);
-    expect(incremental[0].metadata.model).toBe("gemini-3.8-flash-high");
+    expect(incremental[0].metadata.model).toBe("gemini-3.8-flash");
+    expect(incremental[0].metadata.reasoningEffort).toBe("high");
 
     const incGen = incremental[0].children[0];
 
     if (incGen.type === "generation") {
-      expect(incGen.model).toBe("gemini-3.8-flash-high");
+      expect(incGen.model).toBe("gemini-3.8-flash");
+    }
+  });
+
+  it("reads and canonicalizes PLANNER_RESPONSE.model with effort/tiered metadata even when hook modelName is omitted", () => {
+    const transcript = [
+      JSON.stringify({
+        step_index: 0,
+        source: "USER_EXPLICIT",
+        type: "USER_INPUT",
+        status: "DONE",
+        created_at: "2026-12-01T18:00:00Z",
+        content: "<USER_REQUEST>\nCheck pricing\n</USER_REQUEST>",
+      }),
+      JSON.stringify({
+        step_index: 1,
+        source: "MODEL",
+        type: "PLANNER_RESPONSE",
+        status: "DONE",
+        created_at: "2026-12-01T18:00:01Z",
+        model: "gemini-4-hydrogen-tiered-xhigh",
+        input_tokens: 1000,
+        cache_read_tokens: 500,
+        output_tokens: 100,
+        content: "Done.",
+      }),
+    ].join("\n");
+
+    const turns = parseTranscriptTurns(transcript, {
+      conversationId: "conv-step-model",
+    });
+
+    expect(turns).toHaveLength(1);
+    expect(turns[0].metadata.model).toBe("gemini-4-hydrogen");
+    expect(turns[0].metadata.reasoningEffort).toBe("xhigh");
+    expect(turns[0].metadata.tiered).toBe(true);
+
+    const gen = turns[0].children[0];
+
+    expect(gen?.type).toBe("generation");
+
+    if (gen?.type === "generation") {
+      expect(gen.model).toBe("gemini-4-hydrogen");
+      expect(gen.usageDetails).toEqual({
+        input: 1000,
+        output: 100,
+        input_cache_read: 500,
+        total: 1600,
+      });
+      expect(gen.metadata.reasoningEffort).toBe("xhigh");
+      expect(gen.metadata.tiered).toBe(true);
+      expect(gen.metadata.rawModel).toBe("gemini-4-hydrogen-tiered-xhigh");
     }
   });
 
@@ -1771,7 +1845,8 @@ describe("USER_SETTINGS_CHANGE parsing and model tracking", () => {
     expect(nextTurn.endLineIndex).toBe(4);
     expect(nextTurn.input).toBe("s");
     expect(nextTurn.output).toBe("Online.");
-    expect(nextTurn.metadata.model).toBe("gemini-3.8-flash-low");
+    expect(nextTurn.metadata.model).toBe("gemini-3.8-flash");
+    expect(nextTurn.metadata.reasoningEffort).toBe("low");
 
     const gen = nextTurn.children.find((c) => c.type === "generation");
 

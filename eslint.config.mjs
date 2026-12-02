@@ -414,6 +414,36 @@ const eslintConfig = defineConfig([
       "sonarjs/no-identical-functions": "off",
     },
   },
+  {
+    files: ["**/*.test.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@testing-library/*"],
+              message:
+                "DOM/React testing utilities are forbidden in *.test.ts (node environment). Move this test to *.test.tsx.",
+            },
+          ],
+        },
+      ],
+      "no-restricted-globals": [
+        "error",
+        {
+          name: "window",
+          message:
+            "Browser global 'window' is forbidden in *.test.ts (node environment). Move this test to *.test.tsx.",
+        },
+        {
+          name: "document",
+          message:
+            "Browser global 'document' is forbidden in *.test.ts (node environment). Move this test to *.test.tsx.",
+        },
+      ],
+    },
+  },
   prettierConfig,
   globalIgnores([
     ".next/**",

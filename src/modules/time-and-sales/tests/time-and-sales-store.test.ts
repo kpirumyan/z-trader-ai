@@ -1,4 +1,3 @@
-import { act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { marketStreamService } from "@/src/modules/market-data";
@@ -181,9 +180,7 @@ describe("Time & Sales Store: Public Contract Perimeter & Schemas", () => {
 
 describe("Time & Sales Store: Core Logic & Behavioral Scenarios", () => {
   it("Scenario 1: initializes window state with default values and opens stream subscription", () => {
-    act(() => {
-      useTimeAndSalesStore.getState().initWindow("win-1", "AAPL");
-    });
+    useTimeAndSalesStore.getState().initWindow("win-1", "AAPL");
 
     const windowState: TimeAndSalesWindowState | undefined =
       useTimeAndSalesStore.getState().windows["win-1"];
@@ -213,11 +210,9 @@ describe("Time & Sales Store: Core Logic & Behavioral Scenarios", () => {
   });
 
   it("Scenario 1 (custom options): respects custom bufferLimit and sizeFilter on initialization", () => {
-    act(() => {
-      useTimeAndSalesStore
-        .getState()
-        .initWindow("win-custom", "BTC/USD", 50, { minSize: 25, maxSize: 100 });
-    });
+    useTimeAndSalesStore
+      .getState()
+      .initWindow("win-custom", "BTC/USD", 50, { minSize: 25, maxSize: 100 });
 
     const windowState = useTimeAndSalesStore.getState().windows["win-custom"];
 
@@ -227,17 +222,13 @@ describe("Time & Sales Store: Core Logic & Behavioral Scenarios", () => {
   });
 
   it("Scenario 2: prepends incoming trades Top-of-Tape and evicts oldest entries past bufferLimit", () => {
-    act(() => {
-      useTimeAndSalesStore.getState().initWindow("win-tape", "AAPL", 50);
-    });
+    useTimeAndSalesStore.getState().initWindow("win-tape", "AAPL", 50);
 
     // Add 4 trades sequentially
-    act(() => {
-      useTimeAndSalesStore.getState().addTrade("win-tape", mockTradeBuySmall);
-      useTimeAndSalesStore.getState().addTrade("win-tape", mockTradeSellMedium);
-      useTimeAndSalesStore.getState().addTrade("win-tape", mockTradeBuyLarge);
-      useTimeAndSalesStore.getState().addTrade("win-tape", mockTradeSellBlock);
-    });
+    useTimeAndSalesStore.getState().addTrade("win-tape", mockTradeBuySmall);
+    useTimeAndSalesStore.getState().addTrade("win-tape", mockTradeSellMedium);
+    useTimeAndSalesStore.getState().addTrade("win-tape", mockTradeBuyLarge);
+    useTimeAndSalesStore.getState().addTrade("win-tape", mockTradeSellBlock);
 
     let state = useTimeAndSalesStore.getState().windows["win-tape"];
 
@@ -252,17 +243,15 @@ describe("Time & Sales Store: Core Logic & Behavioral Scenarios", () => {
     expect(state.isLoading).toBe(false);
 
     // Push 50 more trades to exceed the bufferLimit of 50
-    act(() => {
-      for (let index = 5; index <= 55; index += 1) {
-        useTimeAndSalesStore.getState().addTrade("win-tape", {
-          id: `trade-${index}`,
-          time: 1700000000000 + index * 1000,
-          price: 150 + index * 0.1,
-          size: index,
-          side: index % 2 === 0 ? "buy" : "sell",
-        });
-      }
-    });
+    for (let index = 5; index <= 55; index += 1) {
+      useTimeAndSalesStore.getState().addTrade("win-tape", {
+        id: `trade-${index}`,
+        time: 1700000000000 + index * 1000,
+        price: 150 + index * 0.1,
+        size: index,
+        side: index % 2 === 0 ? "buy" : "sell",
+      });
+    }
 
     state = useTimeAndSalesStore.getState().windows["win-tape"];
 
@@ -286,15 +275,11 @@ describe("Time & Sales Store: Core Logic & Behavioral Scenarios", () => {
   });
 
   it("Scenario 2 (streaming callback): updates store when trades arrive via marketStreamService callback", () => {
-    act(() => {
-      useTimeAndSalesStore.getState().initWindow("win-stream", "AAPL", 100);
-    });
+    useTimeAndSalesStore.getState().initWindow("win-stream", "AAPL", 100);
 
     expect(lastTradeCallback).toBeDefined();
 
-    act(() => {
-      lastTradeCallback?.(mockTradeBuyLarge);
-    });
+    lastTradeCallback?.(mockTradeBuyLarge);
 
     const state = useTimeAndSalesStore.getState().windows["win-stream"];
 
@@ -305,18 +290,14 @@ describe("Time & Sales Store: Core Logic & Behavioral Scenarios", () => {
   });
 
   it("Scenario 3: applies range size filtering and formats row properties accurately", () => {
-    act(() => {
-      useTimeAndSalesStore.getState().initWindow("win-filter", "AAPL", 100);
-      useTimeAndSalesStore.getState().addTrade("win-filter", mockTradeBuySmall); // size: 5
-      useTimeAndSalesStore.getState().addTrade("win-filter", mockTradeSellMedium); // size: 15
-      useTimeAndSalesStore.getState().addTrade("win-filter", mockTradeBuyLarge); // size: 50
-      useTimeAndSalesStore.getState().addTrade("win-filter", mockTradeSellBlock); // size: 120
-    });
+    useTimeAndSalesStore.getState().initWindow("win-filter", "AAPL", 100);
+    useTimeAndSalesStore.getState().addTrade("win-filter", mockTradeBuySmall); // size: 5
+    useTimeAndSalesStore.getState().addTrade("win-filter", mockTradeSellMedium); // size: 15
+    useTimeAndSalesStore.getState().addTrade("win-filter", mockTradeBuyLarge); // size: 50
+    useTimeAndSalesStore.getState().addTrade("win-filter", mockTradeSellBlock); // size: 120
 
     // Filter range: [10, 50]
-    act(() => {
-      useTimeAndSalesStore.getState().setSizeFilter("win-filter", { minSize: 10, maxSize: 50 });
-    });
+    useTimeAndSalesStore.getState().setSizeFilter("win-filter", { minSize: 10, maxSize: 50 });
 
     let state = useTimeAndSalesStore.getState().windows["win-filter"];
 
@@ -340,9 +321,7 @@ describe("Time & Sales Store: Core Logic & Behavioral Scenarios", () => {
     expect(mediumRow.formattedTime).toMatch(/^\d{2}:\d{2}:\d{2}$/);
 
     // Reset size filter: all 4 trades become visible again
-    act(() => {
-      useTimeAndSalesStore.getState().resetSizeFilter("win-filter");
-    });
+    useTimeAndSalesStore.getState().resetSizeFilter("win-filter");
 
     state = useTimeAndSalesStore.getState().windows["win-filter"];
 
@@ -351,19 +330,17 @@ describe("Time & Sales Store: Core Logic & Behavioral Scenarios", () => {
   });
 
   it("Scenario 4: dynamically truncates buffer and recalculates visibleRows on bufferLimit change", () => {
-    act(() => {
-      useTimeAndSalesStore.getState().initWindow("win-reslice", "AAPL", 100);
+    useTimeAndSalesStore.getState().initWindow("win-reslice", "AAPL", 100);
 
-      for (let index = 1; index <= 75; index += 1) {
-        useTimeAndSalesStore.getState().addTrade("win-reslice", {
-          id: `t-${index}`,
-          time: 1700000000000 + index,
-          price: 100 + index,
-          size: 10,
-          side: "buy",
-        });
-      }
-    });
+    for (let index = 1; index <= 75; index += 1) {
+      useTimeAndSalesStore.getState().addTrade("win-reslice", {
+        id: `t-${index}`,
+        time: 1700000000000 + index,
+        price: 100 + index,
+        size: 10,
+        side: "buy",
+      });
+    }
 
     let state = useTimeAndSalesStore.getState().windows["win-reslice"];
 
@@ -371,9 +348,7 @@ describe("Time & Sales Store: Core Logic & Behavioral Scenarios", () => {
     expect(state.visibleRows).toHaveLength(75);
 
     // Reduce bufferLimit to 50
-    act(() => {
-      useTimeAndSalesStore.getState().setBufferLimit("win-reslice", 50);
-    });
+    useTimeAndSalesStore.getState().setBufferLimit("win-reslice", 50);
 
     state = useTimeAndSalesStore.getState().windows["win-reslice"];
 
@@ -385,18 +360,14 @@ describe("Time & Sales Store: Core Logic & Behavioral Scenarios", () => {
   });
 
   it("Scenario 5: preserves complete state isolation between multiple windows", () => {
-    act(() => {
-      // win-1: filter >= 50
-      useTimeAndSalesStore.getState().initWindow("win-1", "AAPL", 100, { minSize: 50 });
-      // win-2: filter >= 0
-      useTimeAndSalesStore.getState().initWindow("win-2", "AAPL", 100, { minSize: 0 });
-    });
+    // win-1: filter >= 50
+    useTimeAndSalesStore.getState().initWindow("win-1", "AAPL", 100, { minSize: 50 });
+    // win-2: filter >= 0
+    useTimeAndSalesStore.getState().initWindow("win-2", "AAPL", 100, { minSize: 0 });
 
     // Add small tick (size 10) to both windows
-    act(() => {
-      useTimeAndSalesStore.getState().addTrade("win-1", mockTradeSellMedium);
-      useTimeAndSalesStore.getState().addTrade("win-2", mockTradeSellMedium);
-    });
+    useTimeAndSalesStore.getState().addTrade("win-1", mockTradeSellMedium);
+    useTimeAndSalesStore.getState().addTrade("win-2", mockTradeSellMedium);
 
     const state1 = useTimeAndSalesStore.getState().windows["win-1"];
     const state2 = useTimeAndSalesStore.getState().windows["win-2"];
@@ -409,41 +380,31 @@ describe("Time & Sales Store: Core Logic & Behavioral Scenarios", () => {
   });
 
   it("Scenario 6: cleans up window state and unregisters stream subscription on closeWindow", () => {
-    act(() => {
-      useTimeAndSalesStore.getState().initWindow("win-closing", "AAPL");
-    });
+    useTimeAndSalesStore.getState().initWindow("win-closing", "AAPL");
 
     expect(activeUnsubscribes).toHaveLength(1);
 
     const unsubMock = activeUnsubscribes[0];
 
-    act(() => {
-      useTimeAndSalesStore.getState().closeWindow("win-closing");
-    });
+    useTimeAndSalesStore.getState().closeWindow("win-closing");
 
     expect(unsubMock).toHaveBeenCalledTimes(1);
     expect(useTimeAndSalesStore.getState().windows["win-closing"]).toBeUndefined();
   });
 
   it("Scenario 7: handles subscription error states and subsequent recovery", () => {
-    act(() => {
-      useTimeAndSalesStore.getState().initWindow("win-err", "AAPL");
-    });
+    useTimeAndSalesStore.getState().initWindow("win-err", "AAPL");
 
     expect(lastErrorCallback).toBeDefined();
 
-    act(() => {
-      lastErrorCallback?.(new Error("Network connection dropped"));
-    });
+    lastErrorCallback?.(new Error("Network connection dropped"));
 
     let state = useTimeAndSalesStore.getState().windows["win-err"];
 
     expect(state.error).toBe("Network connection dropped");
 
     // Clear error
-    act(() => {
-      useTimeAndSalesStore.getState().setError("win-err", null);
-    });
+    useTimeAndSalesStore.getState().setError("win-err", null);
 
     state = useTimeAndSalesStore.getState().windows["win-err"];
 

@@ -7,18 +7,40 @@ export default defineConfig({
   resolve: { tsconfigPaths: true },
   test: {
     restoreMocks: true,
-    environment: "jsdom",
-    include: [
-      ".agents/evals/tests/**/*.test.ts",
-      ".agents/tracing/tests/**/*.test.ts",
-      ".agents/hooks/**/tests/**/*.test.{ts,tsx}",
-      ".agents/skills/*/tests/**/*.test.{ts,tsx}",
-      "scripts/tests/**/*.test.ts",
-      "src/modules/*/tests/**/*.test.{ts,tsx}",
-      "src/shared/**/tests/**/*.test.{ts,tsx}",
-      "src/composition/**/tests/**/*.test.{ts,tsx}",
-    ],
     exclude: ["tests/e2e/**", "**/node_modules/**"],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "node",
+          environment: "node",
+          include: [
+            ".agents/evals/tests/**/*.test.ts",
+            ".agents/tracing/tests/**/*.test.ts",
+            ".agents/hooks/**/tests/**/*.test.ts",
+            ".agents/skills/*/tests/**/*.test.ts",
+            "scripts/tests/**/*.test.ts",
+            "src/modules/*/tests/**/*.test.ts",
+            "src/shared/**/tests/**/*.test.ts",
+            "src/composition/**/tests/**/*.test.ts",
+          ],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "dom",
+          environment: "jsdom",
+          include: [
+            ".agents/hooks/**/tests/**/*.test.tsx",
+            ".agents/skills/*/tests/**/*.test.tsx",
+            "src/modules/*/tests/**/*.test.tsx",
+            "src/shared/**/tests/**/*.test.tsx",
+            "src/composition/**/tests/**/*.test.tsx",
+          ],
+        },
+      },
+    ],
     coverage: {
       provider: "v8",
       reportsDirectory: "./coverage",

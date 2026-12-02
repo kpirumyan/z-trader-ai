@@ -120,7 +120,7 @@ describe("exporter: end-to-end Langfuse OTel export", () => {
       expect(result1.decision).toBe("allow");
       expect(result1.exportedTurns).toBe(1);
       expect(result1.spooledTurns).toBe(0);
-      expect(DEFAULT_TIMEOUT_MS).toBe(4500);
+      expect(DEFAULT_TIMEOUT_MS).toBe(5000);
 
       expect(exportedSpans).toHaveLength(4);
 
@@ -198,7 +198,7 @@ describe("exporter: end-to-end Langfuse OTel export", () => {
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 
   it("emits semantic observation types (event, retriever, evaluator, guardrail, tool) and attaches discovered skills", async () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "z-trader-semantic-test-"));
@@ -484,7 +484,7 @@ describe("exporter: end-to-end Langfuse OTel export", () => {
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 
   it("exports settings:model-change event and updates generation model attribute after Model Selection change", async () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "z-trader-model-switch-test-"));
@@ -588,7 +588,7 @@ describe("exporter: end-to-end Langfuse OTel export", () => {
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 
   it("exports interrupted turns with WARNING level and tracks monotonic lineIndex across reused step_index", async () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "z-trader-cursor-line-test-"));
@@ -802,7 +802,7 @@ describe("exporter: end-to-end Langfuse OTel export", () => {
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 
   it("propagates hasPreviousTurn string attribute and exports terminationReason, failedTools, and gateSummary on agent-turn spans", async () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "z-trader-eval-ctx-test-"));
@@ -961,7 +961,7 @@ describe("exporter: end-to-end Langfuse OTel export", () => {
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 
   it("links async swarm worker spans as children of parent trace and avoids duplicate root spans on reactive wakeup", async () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "z-trader-swarm-link-test-"));
@@ -1217,7 +1217,7 @@ describe("exporter: end-to-end Langfuse OTel export", () => {
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 
   it("emits deterministic spanIds across repeated exports of the same turn", async () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "z-trader-deterministic-span-test-"));
@@ -1319,7 +1319,7 @@ describe("exporter: end-to-end Langfuse OTel export", () => {
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 
   it("forwards level and statusMessage on type='event' observations for async SYSTEM_MESSAGE failures", async () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "z-trader-event-err-test-"));
@@ -1409,5 +1409,96 @@ describe("exporter: end-to-end Langfuse OTel export", () => {
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
+
+  it("advances cursor and skips spool retry on flush timeout without awaiting sdk.shutdown()", async () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "z-trader-hook-timeout-test-"));
+
+    try {
+      const brainDir = path.join(tempDir, "brain");
+      const logsDir = path.join(brainDir, "conv-timeout", ".system_generated", "logs");
+
+      fs.mkdirSync(logsDir, { recursive: true });
+
+      const fullPath = path.join(logsDir, "transcript_full.jsonl");
+
+      fs.writeFileSync(
+        fullPath,
+        [
+          JSON.stringify({
+            step_index: 0,
+            source: "USER_EXPLICIT",
+            type: "USER_INPUT",
+            status: "DONE",
+            created_at: "2026-12-02T12:00:00Z",
+            content: "<USER_REQUEST>\nSlow upload turn\n</USER_REQUEST>",
+          }),
+          JSON.stringify({
+            step_index: 1,
+            source: "MODEL",
+            type: "PLANNER_RESPONSE",
+            status: "DONE",
+            created_at: "2026-12-02T12:00:02Z",
+            input_tokens: 100,
+            output_tokens: 20,
+            content: "Completed.",
+          }),
+        ].join("\n"),
+        "utf8",
+      );
+
+      let shutdownCalled = false;
+      const warnings: string[] = [];
+
+      const res = await runStopHook(
+        {
+          conversationId: "conv-timeout",
+          transcriptPath: fullPath,
+          cwd: tempDir,
+        },
+        {
+          skillDirs: [],
+          timeoutMs: 80,
+          onWarning: (msg) => warnings.push(msg),
+          spanExporter: {
+            export() {
+              // Deliberately never resolve to trigger FlushTimeoutError
+            },
+            shutdown: async () => {
+              shutdownCalled = true;
+            },
+          },
+        },
+      );
+
+      expect(res.exportedTurns).toBe(0);
+      expect(res.spooledTurns).toBe(0);
+      expect(shutdownCalled).toBe(false);
+      expect(warnings.some((w) => w.includes("timed out") && w.includes("skipping retry"))).toBe(
+        true,
+      );
+
+      const spoolPath = path.join(brainDir, ".langfuse-spool", "conv-timeout.json");
+      const cursorPath = path.join(logsDir, ".langfuse-cursor.json");
+
+      expect(fs.existsSync(spoolPath)).toBe(false);
+      expect(fs.existsSync(cursorPath)).toBe(true);
+
+      const secondRun = await runStopHook(
+        {
+          conversationId: "conv-timeout",
+          transcriptPath: fullPath,
+          cwd: tempDir,
+        },
+        {
+          skillDirs: [],
+          spanExporter: createNoopSpanExporter(),
+        },
+      );
+
+      expect(secondRun.exportedTurns).toBe(0);
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  }, 15_000);
 });

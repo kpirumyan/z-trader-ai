@@ -1089,4 +1089,108 @@ describe("spool: cursor, write-ahead spool, and cross-session Maildir draining",
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
   });
+
+  it("isolates per-file drain flushes and drops non-timeout failures after 5 attempts", async () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "z-trader-spool-isolation-"));
+
+    try {
+      const brainDir = path.join(tempDir, "brain");
+      const okLogsDir = path.join(brainDir, "conv-1-ok", ".system_generated", "logs");
+      const badLogsDir = path.join(brainDir, "conv-2-bad", ".system_generated", "logs");
+      const runnerLogsDir = path.join(brainDir, "conv-3-runner", ".system_generated", "logs");
+
+      fs.mkdirSync(okLogsDir, { recursive: true });
+      fs.mkdirSync(badLogsDir, { recursive: true });
+      fs.mkdirSync(runnerLogsDir, { recursive: true });
+
+      const okFull = path.join(okLogsDir, "transcript_full.jsonl");
+      const badFull = path.join(badLogsDir, "transcript_full.jsonl");
+      const runnerFull = path.join(runnerLogsDir, "transcript_full.jsonl");
+
+      fs.writeFileSync(
+        okFull,
+        buildTranscriptLines("OK prompt", "OK response", "2026-12-02T10:00:"),
+        "utf8",
+      );
+      fs.writeFileSync(
+        badFull,
+        buildTranscriptLines("Bad prompt", "Bad response", "2026-12-02T10:01:"),
+        "utf8",
+      );
+
+      await runStopHook(
+        { conversationId: "conv-1-ok", transcriptPath: okFull, cwd: tempDir },
+        { skillDirs: [], simulateFlushFailure: new Error("Offline"), onWarning: () => {} },
+      );
+
+      await runStopHook(
+        { conversationId: "conv-2-bad", transcriptPath: badFull, cwd: tempDir },
+        { skillDirs: [], simulateFlushFailure: new Error("Offline"), onWarning: () => {} },
+      );
+
+      const spoolDir = path.join(brainDir, ".langfuse-spool");
+      const okSpool = getSpoolFilePath(spoolDir, "conv-1-ok");
+      const badSpool = getSpoolFilePath(spoolDir, "conv-2-bad");
+
+      const exportedSessions: string[] = [];
+      const warnings: string[] = [];
+
+      // Attempt 1: conv-1-ok succeeds, conv-2-bad fails -> conv-1-ok MUST be removed and cursor-advanced
+      const firstDrain = await runSessionStartHook(
+        { conversationId: "conv-3-runner", transcriptPath: runnerFull, cwd: tempDir },
+        {
+          skillDirs: [],
+          onWarning: (msg) => warnings.push(msg),
+          spanExporter: {
+            export(spans, resultCallback) {
+              const sid = spans[0]?.attributes[LangfuseOtelSpanAttributes.TRACE_SESSION_ID];
+
+              if (typeof sid === "string" && spans[0]?.name === "agent-turn") {
+                exportedSessions.push(sid);
+              }
+
+              if (sid === "conv-2-bad") {
+                resultCallback({ code: 1, error: new Error("Server rejected bad payload") });
+
+                return;
+              }
+
+              resultCallback({ code: 0 });
+            },
+            shutdown: async () => {},
+          },
+        },
+      );
+
+      expect(firstDrain.drainedFiles).toBe(1);
+      expect(firstDrain.failedFiles).toBe(1);
+      expect(fs.existsSync(okSpool)).toBe(false);
+      expect(fs.existsSync(badSpool)).toBe(true);
+      expect(readSpoolEntry(badSpool)?.attemptCount).toBe(1);
+
+      // Subsequent 4 failed attempts drop conv-2-bad on attempt 5 so it cannot loop forever
+      for (let attempt = 2; attempt <= 5; attempt++) {
+        await runSessionStartHook(
+          { conversationId: "conv-3-runner", transcriptPath: runnerFull, cwd: tempDir },
+          {
+            skillDirs: [],
+            onWarning: (msg) => warnings.push(msg),
+            spanExporter: {
+              export(_spans, resultCallback) {
+                resultCallback({ code: 1, error: new Error("Persistent failure") });
+              },
+              shutdown: async () => {},
+            },
+          },
+        );
+      }
+
+      expect(fs.existsSync(badSpool)).toBe(false);
+      expect(fs.existsSync(path.join(badLogsDir, ".langfuse-cursor.json"))).toBe(true);
+      expect(warnings.some((w) => w.includes("after 5 failed drain attempts"))).toBe(true);
+      expect(exportedSessions.filter((s) => s === "conv-1-ok")).toHaveLength(1);
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
 });

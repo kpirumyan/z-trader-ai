@@ -259,6 +259,7 @@ export interface PendingExportSpool {
   workspaceRoot?: string;
   cursorPath?: string;
   contextAnchor?: ContextAnchor;
+  attemptCount?: number;
   pendingTurns: ParsedTurnTrace[];
   updatedAt: string;
 }

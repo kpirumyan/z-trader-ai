@@ -857,8 +857,8 @@ describe("parseTranscriptTurns", () => {
     }
   });
 
-  it("truncates huge tool outputs exceeding 30,000 characters in conversation history", () => {
-    const hugeOutput = "A".repeat(40000);
+  it("truncates huge tool outputs exceeding 20,000 characters across tool observations and generation history", () => {
+    const hugeOutput = "A".repeat(25000);
     const lines = [
       JSON.stringify({
         step_index: 0,
@@ -901,7 +901,15 @@ describe("parseTranscriptTurns", () => {
     expect(turns).toHaveLength(1);
 
     const turn = turns[0];
+    const toolObs = turn.children[1];
     const gen2 = turn.children[2];
+
+    expect(toolObs.type).toBe("tool");
+
+    if (toolObs.type === "tool") {
+      expect(toolObs.output.length).toBeLessThan(21000);
+      expect(toolObs.output).toContain("... [truncated for observation history]");
+    }
 
     expect(gen2.type).toBe("generation");
 
@@ -909,7 +917,7 @@ describe("parseTranscriptTurns", () => {
       const toolMsg = gen2.input.find((m) => m.role === "tool");
 
       expect(toolMsg).toBeDefined();
-      expect(toolMsg?.content?.length).toBeLessThan(35000);
+      expect(toolMsg?.content?.length).toBeLessThan(21000);
       expect(toolMsg?.content).toContain("... [truncated for observation history]");
     }
   });
@@ -1063,8 +1071,8 @@ describe("parseTranscriptTurns", () => {
     }
   });
 
-  it("truncates oversized SYSTEM_MESSAGE content exceeding 30,000 characters", () => {
-    const hugeMsg = "X".repeat(40000);
+  it("truncates oversized SYSTEM_MESSAGE content exceeding 20,000 characters", () => {
+    const hugeMsg = "X".repeat(25000);
     const lines = [
       JSON.stringify({
         step_index: 0,
@@ -1107,7 +1115,7 @@ describe("parseTranscriptTurns", () => {
       const sysMsg = gen.input.find((m) => m.role === "system");
 
       expect(sysMsg).toBeDefined();
-      expect(sysMsg?.content?.length).toBeLessThan(35000);
+      expect(sysMsg?.content?.length).toBeLessThan(21000);
       expect(sysMsg?.content).toContain("... [truncated for observation history]");
     }
   });

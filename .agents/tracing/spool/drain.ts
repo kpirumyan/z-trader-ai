@@ -3,6 +3,7 @@ import path from "node:path";
 
 import {
   DEFAULT_TIMEOUT_MS,
+  FlushTimeoutError,
   flushAndShutdown,
   resetTracingProvider,
   startTracingSession,
@@ -15,7 +16,13 @@ import { computeContextAnchor } from "../versioning.ts";
 import { advanceCursorForTurns } from "./cursor.ts";
 import { readSubagentLink, writeSubagentLink } from "./links.ts";
 import { acquireSpoolLock, releaseSpoolLock, type SpoolLockHandle } from "./locks.ts";
-import { getSpoolFilePath, listSpoolFiles, readSpoolEntry, removeSpoolFile } from "./store.ts";
+import {
+  getSpoolFilePath,
+  listSpoolFiles,
+  readSpoolEntry,
+  removeSpoolFile,
+  writePendingSpool,
+} from "./store.ts";
 import { listActiveWorkflowWatches, resolveWorkflowLink } from "./workflows.ts";
 
 import type {
@@ -28,6 +35,7 @@ import type {
 } from "../types.ts";
 
 const MIN_DRAIN_BUDGET_MS = 500;
+const MAX_DRAIN_ATTEMPTS = 5;
 const DEFAULT_ORPHAN_PARENT_GRACE_MS = 5 * 60 * 1000;
 const DEFAULT_WORKFLOW_MATCH_GRACE_MS = 2 * 60 * 1000;
 
@@ -358,151 +366,175 @@ export async function drainSpoolDirectory(options: DrainSpoolOptions): Promise<D
         break;
       }
 
-      const groupsByRelease = new Map<
-        string,
-        Array<{ item: ResolvedDrainItem; readiness: DrainReadiness }>
-      >();
-
-      for (const ready of readyItems) {
-        const existing = groupsByRelease.get(ready.item.anchor.release);
-
-        if (existing) {
-          existing.push(ready);
-        } else {
-          groupsByRelease.set(ready.item.anchor.release, [ready]);
-        }
-      }
-
       let waveProgressed = false;
-      let waveAbortedOnFailure = false;
+      let waveAbortedOnTimeout = false;
 
-      for (const [release, group] of groupsByRelease.entries()) {
+      for (const { item, readiness } of readyItems) {
         const elapsedMs = Date.now() - startedAt;
         const remainingMs = totalBudgetMs - elapsedMs;
 
-        if (remainingMs < MIN_DRAIN_BUDGET_MS && drainedFiles > 0) {
-          failedFiles += group.length;
-          waveAbortedOnFailure = true;
-          continue;
+        if (remainingMs < MIN_DRAIN_BUDGET_MS && (drainedFiles > 0 || failedFiles > 0)) {
+          break;
         }
 
         const effectiveTimeoutMs = Math.max(MIN_DRAIN_BUDGET_MS, remainingMs);
         let session: TracingSession | undefined;
-        const groupCreatedLinks: SubagentLinkRecord[] = [];
-        const groupEphemeralKeys: string[] = [];
+        const itemCreatedLinks: SubagentLinkRecord[] = [];
+        const itemEphemeralKeys: string[] = [];
 
         try {
+          if (options.simulateFlushFailure) {
+            throw options.simulateFlushFailure;
+          }
+
           session = startTracingSession({
-            release,
+            release: item.anchor.release,
             dryRun,
             spanExporter: options.spanExporter,
             availableSkills,
+            timeoutMs: effectiveTimeoutMs,
           });
 
-          for (const { item, readiness } of group) {
-            const convId = item.entry.conversationId;
-            const itemLink = convId ? resolveLink(convId) : null;
-            const workflowLink =
-              !itemLink && readiness === "workflow-linked" && convId
-                ? resolveWorkflow(convId)
-                : null;
-            const orphanParentId =
-              !itemLink && !workflowLink && readiness === "orphan-parent-session"
-                ? item.entry.parentConversationId
-                : undefined;
-            const orphanSessionId = orphanParentId
-              ? resolveRootParentSessionId(options.spoolDir, orphanParentId, resolveLink)
+          const convId = item.entry.conversationId;
+          const itemLink = convId ? resolveLink(convId) : null;
+          const workflowLink =
+            !itemLink && readiness === "workflow-linked" && convId ? resolveWorkflow(convId) : null;
+          const orphanParentId =
+            !itemLink && !workflowLink && readiness === "orphan-parent-session"
+              ? item.entry.parentConversationId
               : undefined;
+          const orphanSessionId = orphanParentId
+            ? resolveRootParentSessionId(options.spoolDir, orphanParentId, resolveLink)
+            : undefined;
 
-            for (const turn of item.entry.pendingTurns) {
-              const links = itemLink
-                ? await emitLinkedSubagentTurn(turn, item.anchor, itemLink)
-                : await emitRootObservation(turn, item.anchor, await createTurnTraceId(turn), {
-                    ...(workflowLink ? { workflowLink } : {}),
-                    ...(orphanSessionId ? { sessionIdOverride: orphanSessionId } : {}),
-                    ...(orphanParentId ? { orphanParentConversationId: orphanParentId } : {}),
-                  });
+          for (const turn of item.entry.pendingTurns) {
+            const links = itemLink
+              ? await emitLinkedSubagentTurn(turn, item.anchor, itemLink)
+              : await emitRootObservation(turn, item.anchor, await createTurnTraceId(turn), {
+                  ...(workflowLink ? { workflowLink } : {}),
+                  ...(orphanSessionId ? { sessionIdOverride: orphanSessionId } : {}),
+                  ...(orphanParentId ? { orphanParentConversationId: orphanParentId } : {}),
+                });
 
-              for (const link of links) {
-                const linkKey = link.subagentConversationId.toLowerCase();
+            for (const link of links) {
+              const linkKey = link.subagentConversationId.toLowerCase();
 
-                groupCreatedLinks.push(link);
-                ephemeralLinks.set(linkKey, link);
-                groupEphemeralKeys.push(linkKey);
-              }
+              itemCreatedLinks.push(link);
+              ephemeralLinks.set(linkKey, link);
+              itemEphemeralKeys.push(linkKey);
             }
-          }
-
-          if (options.simulateFlushFailure) {
-            throw options.simulateFlushFailure;
           }
 
           await flushAndShutdown(session, effectiveTimeoutMs);
 
           if (shouldPersistState) {
-            for (const link of groupCreatedLinks) {
+            for (const link of itemCreatedLinks) {
               writeSubagentLink(options.spoolDir, link);
             }
 
-            for (const { item } of group) {
+            if (item.entry.cursorPath) {
+              advanceCursorForTurns(item.entry.cursorPath, item.entry.pendingTurns);
+            }
+
+            removeSpoolFile(item.filePath);
+          }
+
+          if (item.entry.conversationId) {
+            pendingConversationIds.delete(item.entry.conversationId.toLowerCase());
+          }
+
+          const lock = acquiredLocks.get(item.filePath);
+
+          if (lock) {
+            releaseSpoolLock(lock);
+            acquiredLocks.delete(item.filePath);
+          }
+
+          pendingItems = pendingItems.filter((pending) => pending.filePath !== item.filePath);
+          drainedFiles += 1;
+          drainedTurns += item.entry.pendingTurns.length;
+          waveProgressed = true;
+        } catch (err: unknown) {
+          for (const key of itemEphemeralKeys) {
+            ephemeralLinks.delete(key);
+          }
+
+          const message = err instanceof Error ? err.message : String(err);
+          const isFlushTimeout = err instanceof FlushTimeoutError;
+
+          failedFiles += 1;
+          pendingItems = pendingItems.filter((pending) => pending.filePath !== item.filePath);
+
+          if (isFlushTimeout) {
+            emitHookWarning(
+              options.onWarning,
+              `Langfuse drain flush timed out for ${item.filePath} (${message}); skipping retry to prevent duplicate traces`,
+            );
+
+            if (shouldPersistState) {
+              for (const link of itemCreatedLinks) {
+                writeSubagentLink(options.spoolDir, link);
+              }
+
               if (item.entry.cursorPath) {
                 advanceCursorForTurns(item.entry.cursorPath, item.entry.pendingTurns);
               }
 
               removeSpoolFile(item.filePath);
             }
+
+            waveAbortedOnTimeout = true;
+
+            break;
           }
-
-          const drainedFileSet = new Set(group.map(({ item }) => item.filePath));
-
-          for (const { item } of group) {
-            if (item.entry.conversationId) {
-              pendingConversationIds.delete(item.entry.conversationId.toLowerCase());
-            }
-
-            const lock = acquiredLocks.get(item.filePath);
-
-            if (lock) {
-              releaseSpoolLock(lock);
-              acquiredLocks.delete(item.filePath);
-            }
-          }
-
-          pendingItems = pendingItems.filter((item) => !drainedFileSet.has(item.filePath));
-          drainedFiles += group.length;
-          waveProgressed = true;
-
-          for (const { item } of group) {
-            drainedTurns += item.entry.pendingTurns.length;
-          }
-        } catch (err: unknown) {
-          for (const key of groupEphemeralKeys) {
-            ephemeralLinks.delete(key);
-          }
-
-          const message = err instanceof Error ? err.message : String(err);
 
           emitHookWarning(
             options.onWarning,
-            `Failed to drain ${group.length} spooled file(s) from ${options.spoolDir}: ${message}`,
+            `Failed to drain spooled file ${item.filePath}: ${message}`,
           );
 
-          failedFiles += group.length;
-          waveAbortedOnFailure = true;
+          if (shouldPersistState) {
+            const nextAttempts = (item.entry.attemptCount ?? 0) + 1;
+
+            if (nextAttempts >= MAX_DRAIN_ATTEMPTS) {
+              emitHookWarning(
+                options.onWarning,
+                `Dropping spooled file ${item.filePath} after ${nextAttempts} failed drain attempts`,
+              );
+
+              if (item.entry.cursorPath) {
+                advanceCursorForTurns(item.entry.cursorPath, item.entry.pendingTurns);
+              }
+
+              removeSpoolFile(item.filePath);
+            } else {
+              try {
+                writePendingSpool(item.filePath, item.entry.pendingTurns, {
+                  conversationId: item.entry.conversationId,
+                  parentConversationId: item.entry.parentConversationId,
+                  awaitingWorkflowMatch: item.entry.awaitingWorkflowMatch,
+                  workspaceRoot: item.entry.workspaceRoot,
+                  cursorPath: item.entry.cursorPath,
+                  contextAnchor: item.anchor,
+                  attemptCount: nextAttempts,
+                });
+              } catch {
+                // Ignore spool attempt-count update failure
+              }
+            }
+          }
 
           try {
             await session?.sdk.shutdown();
           } catch {
             // Ignore shutdown error during fail-open
           }
-
-          break;
         } finally {
           resetTracingProvider();
         }
       }
 
-      if (waveAbortedOnFailure || !waveProgressed || deferredItems.length === 0) {
+      if (waveAbortedOnTimeout || !waveProgressed || deferredItems.length === 0) {
         break;
       }
     }

@@ -40,6 +40,54 @@ import type {
 
 const MAX_PREVIOUS_TURN_TEXT_LENGTH = 4000;
 const PREVIOUS_TURN_TRUNCATION_SUFFIX = "\n... [truncated]";
+const DEFAULT_MAX_OBSERVATION_CHARS = 20_000;
+const OBSERVATION_TRUNCATION_SUFFIX = "\n... [truncated for observation history]";
+
+function resolveMaxObservationChars(): number {
+  const raw = process.env.LANGFUSE_MAX_CHARS?.trim();
+
+  if (!raw) {
+    return DEFAULT_MAX_OBSERVATION_CHARS;
+  }
+
+  const parsed = Number(raw);
+
+  if (Number.isInteger(parsed) && parsed > 0) {
+    return parsed;
+  }
+
+  return DEFAULT_MAX_OBSERVATION_CHARS;
+}
+
+function truncateObservationText(value: string, maxChars = resolveMaxObservationChars()): string {
+  if (value.length <= maxChars) {
+    return value;
+  }
+
+  return `${value.slice(0, maxChars)}${OBSERVATION_TRUNCATION_SUFFIX}`;
+}
+
+function truncateJsonStrings(value: unknown, maxChars: number, depth = 0): unknown {
+  if (typeof value === "string") {
+    return truncateObservationText(value, maxChars);
+  }
+
+  if (depth >= 6 || value === null || typeof value !== "object") {
+    return value;
+  }
+
+  if (Array.isArray(value)) {
+    return value.map((item) => truncateJsonStrings(item, maxChars, depth + 1));
+  }
+
+  const out: Record<string, unknown> = {};
+
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    out[key] = truncateJsonStrings(entry, maxChars, depth + 1);
+  }
+
+  return out;
+}
 
 function truncatePreviousTurnText(value: string): string {
   if (value.length <= MAX_PREVIOUS_TURN_TEXT_LENGTH) {
@@ -252,6 +300,7 @@ function parseStepSequence(
     byStepIndex: new Map(),
   },
 ): ParsedStepSequenceResult {
+  const maxObservationChars = resolveMaxObservationChars();
   const children: ParsedChildObservation[] = [];
   const sameTurnToolObsByTaskId = new Map<string, ParsedToolObservation>();
   const sameTurnToolObsByStepIndex = new Map<number, ParsedToolObservation>();
@@ -285,7 +334,10 @@ function parseStepSequence(
   const history: ChatMessage[] = [...initialHistory];
 
   if (promptText) {
-    history.push({ role: "user", content: promptText });
+    history.push({
+      role: "user",
+      content: truncateObservationText(promptText, maxObservationChars),
+    });
   }
 
   let i = 0;
@@ -311,10 +363,7 @@ function parseStepSequence(
       const systemContent = extractSystemMessageContent(step.content ?? "");
 
       if (systemContent) {
-        const safeSystemOutput =
-          systemContent.length > 30_000
-            ? `${systemContent.slice(0, 30_000)}\n... [truncated for observation history]`
-            : systemContent;
+        const safeSystemOutput = truncateObservationText(systemContent, maxObservationChars);
 
         history.push({
           role: "system",
@@ -499,11 +548,14 @@ function parseStepSequence(
       type: "function",
       function: {
         name: item.tc.name,
-        arguments: JSON.stringify(item.deserializedArgs),
+        arguments: JSON.stringify(truncateJsonStrings(item.deserializedArgs, maxObservationChars)),
       },
     }));
 
     const contentText = step.content?.trim() ? step.content.trim() : null;
+    const safeContentText = contentText
+      ? truncateObservationText(contentText, maxObservationChars)
+      : null;
 
     if (contentText) {
       lastAssistantContent = contentText;
@@ -513,6 +565,10 @@ function parseStepSequence(
     const resolvedModelInfo = stepModelInfo ?? effectiveModelInfo;
 
     lastResolvedModelInfo = resolvedModelInfo;
+
+    const safeThinking = step.thinking?.trim()
+      ? truncateObservationText(step.thinking.trim(), maxObservationChars)
+      : undefined;
 
     const genMetadata: Record<string, unknown> = {
       stepIndex: step.step_index,
@@ -530,8 +586,8 @@ function parseStepSequence(
       genMetadata.rawModel = resolvedModelInfo.rawModel;
     }
 
-    if (step.thinking?.trim()) {
-      genMetadata.thinking = step.thinking.trim();
+    if (safeThinking) {
+      genMetadata.thinking = safeThinking;
     }
 
     const genObservation: ParsedGenerationObservation = {
@@ -544,8 +600,8 @@ function parseStepSequence(
       input: [...history],
       output: {
         role: "assistant",
-        content: contentText,
-        ...(step.thinking?.trim() ? { thinking: step.thinking.trim() } : {}),
+        content: safeContentText,
+        ...(safeThinking ? { thinking: safeThinking } : {}),
         ...(assistantToolCalls.length > 0 ? { tool_calls: assistantToolCalls } : {}),
       },
       usageDetails: {
@@ -566,7 +622,7 @@ function parseStepSequence(
 
     const assistantHistoryMsg: ChatMessage = {
       role: "assistant",
-      content: contentText ?? (assistantToolCalls.length > 0 ? null : ""),
+      content: safeContentText ?? (assistantToolCalls.length > 0 ? null : ""),
       ...(assistantToolCalls.length > 0 ? { tool_calls: assistantToolCalls } : {}),
     };
 
@@ -630,12 +686,15 @@ function parseStepSequence(
         failedTools.push(`${resolvedName} (step ${resultStepIndex})`);
       }
 
+      const safeCleanBody = truncateObservationText(cleanBody, maxObservationChars);
+      const safeDeserializedArgs = truncateJsonStrings(
+        deserializedArgs,
+        maxObservationChars,
+      ) as Record<string, unknown>;
+
       if (genericResult) {
         const rawToolOutput = genericResult.error ?? (cleanBody || statusMessage || "");
-        const safeToolOutput =
-          rawToolOutput.length > 30_000
-            ? `${rawToolOutput.slice(0, 30_000)}\n... [truncated for observation history]`
-            : rawToolOutput;
+        const safeToolOutput = truncateObservationText(rawToolOutput, maxObservationChars);
 
         history.push({
           role: "tool",
@@ -741,8 +800,8 @@ function parseStepSequence(
           ...(resolvedSubagentType ? { subagentType: resolvedSubagentType } : {}),
           startTime,
           endTime,
-          input: deserializedArgs,
-          output: cleanBody,
+          input: safeDeserializedArgs,
+          output: safeCleanBody,
           level: isError ? "ERROR" : "DEFAULT",
           ...(statusMessage ? { statusMessage } : {}),
           children: subagentChildren,
@@ -764,6 +823,13 @@ function parseStepSequence(
 
         observationCounts[resolvedClassification.type]++;
 
+        const safeNormalizedInput = resolvedClassification.normalizedInput
+          ? (truncateJsonStrings(
+              resolvedClassification.normalizedInput,
+              maxObservationChars,
+            ) as Record<string, unknown>)
+          : undefined;
+
         const toolObs: ParsedToolObservation = {
           type: resolvedClassification.type,
           name: resolvedClassification.observationName,
@@ -772,8 +838,8 @@ function parseStepSequence(
           toolCallId,
           startTime,
           endTime,
-          input: resolvedClassification.normalizedInput ?? deserializedArgs,
-          output: cleanBody,
+          input: safeNormalizedInput ?? safeDeserializedArgs,
+          output: safeCleanBody,
           level: isError ? "ERROR" : "DEFAULT",
           ...(statusMessage ? { statusMessage } : {}),
           metadata: {
@@ -888,6 +954,7 @@ export function parseTranscriptTurns(
   let cumulativeSessionHistory: ChatMessage[] = [];
   let activeModelInfo = resolveDefaultModelInfo(options.modelName);
   let previousTurnContext: { input: string; output: string } | undefined;
+  const maxObservationChars = resolveMaxObservationChars();
   const backgroundTasks: BackgroundTaskRegistry = {
     byTaskId: new Map(),
     byStepIndex: new Map(),
@@ -1083,8 +1150,8 @@ export function parseTranscriptTurns(
       ...(typeof endLineIndex === "number" ? { endLineIndex } : {}),
       startTime,
       endTime,
-      input: turnInput,
-      output,
+      input: truncateObservationText(turnInput, maxObservationChars),
+      output: truncateObservationText(output, maxObservationChars),
       ...(traceLevel ? { level: traceLevel } : {}),
       ...(traceStatusMessage ? { statusMessage: traceStatusMessage } : {}),
       children: sequence.children,

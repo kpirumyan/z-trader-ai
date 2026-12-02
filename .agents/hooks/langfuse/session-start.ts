@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 
 import { runSessionStartHook, type SessionStartHookInput } from "../../tracing/index.ts";
 
-const HOOK_WALL_BUDGET_MS = 4000;
+const HOOK_WALL_BUDGET_MS = 5000;
 
 async function main(): Promise<void> {
   const startedAt = Date.now();
@@ -53,6 +53,7 @@ async function main(): Promise<void> {
   }
 
   process.stdout.write(`${JSON.stringify({})}\n`);
+  process.exit(0);
 }
 
 void main();

@@ -1,7 +1,6 @@
 export type {
   Candle,
   Instrument,
-  MarketChannel,
   OrderBookLevel,
   OrderBookSnapshot,
   OrderSide,
@@ -16,6 +15,7 @@ export type {
 export {
   candleSchema,
   instrumentSchema,
+  marketChannelSchema,
   orderBookLevelSchema,
   orderBookSnapshotSchema,
   orderSideSchema,

@@ -1,20 +1,17 @@
+import type { marketTopicSchema } from "./schema";
 import type {
   Candle,
-  MarketChannel,
   OrderBookSnapshot,
   TickerQuote,
   Timeframe,
   Trade,
 } from "@/src/shared/contracts";
+import type { z } from "zod";
 
 export type FeedStatus =
   "idle" | "connecting" | "connected" | "reconnecting" | "disconnected" | "error";
 
-export interface MarketTopic {
-  readonly symbol: string;
-  readonly channel: MarketChannel;
-  readonly timeframe?: Timeframe;
-}
+export type MarketTopic = z.infer<typeof marketTopicSchema>;
 
 export type MarketDataMessage =
   | { readonly topic: MarketTopic; readonly data: Candle }

@@ -62,3 +62,4 @@ Exported via `@/src/modules/workspace`:
 - [ADR-0004: Resilient Silent Storage & Terminal Status Bar](../../../docs/adr/0004-resilient-storage-and-terminal-status-bar.md) — Storage & UI Layout
 - [ADR-0007: CME Futures Market Data via NinjaTrader 8 Dual-Workflow Architecture](../../../docs/adr/0007-ninjatrader-cme-market-data.md) — Market Data & Replay
 - [ADR-0012: Single-Owner Boundaries and Layered Guardrail Pipeline](../../../docs/adr/0012-single-owner-boundaries-and-layered-guardrail-pipeline.md) — Tooling & Governance
+- [ADR-0016: Schema-First Domain Types via Zod Inference](../../../docs/adr/0016-schema-first-domain-types-via-zod-inference.md) — Architecture & Type Safety

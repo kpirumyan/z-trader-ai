@@ -14,20 +14,26 @@ export const indicatorSourceKeySchema = z.enum([
 
 export const indicatorOverlayTypeSchema = z.enum(["overlay", "pane"]);
 
-export const indicatorPointSchema = z.object({
-  time: z.number(),
-  value: z.number(),
-});
+export const indicatorPointSchema = z
+  .object({
+    time: z.number(),
+    value: z.number(),
+  })
+  .readonly();
 
-export const smaConfigSchema = z.object({
-  period: z.number().int().min(1).default(20),
-  source: indicatorSourceKeySchema.default("close"),
-});
+export const smaConfigSchema = z
+  .object({
+    period: z.number().int().min(1).default(20),
+    source: indicatorSourceKeySchema.default("close"),
+  })
+  .readonly();
 
-export const emaConfigSchema = z.object({
-  period: z.number().int().min(1).default(20),
-  source: indicatorSourceKeySchema.default("close"),
-});
+export const emaConfigSchema = z
+  .object({
+    period: z.number().int().min(1).default(20),
+    source: indicatorSourceKeySchema.default("close"),
+  })
+  .readonly();
 
 export const indicatorConfigSchema = z.discriminatedUnion("type", [
   z.object({

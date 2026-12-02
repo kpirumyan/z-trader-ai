@@ -132,7 +132,8 @@ export interface ParsedEventObservation {
   startTime: Date;
   endTime: Date;
   input: Record<string, unknown>;
-  level: "DEFAULT";
+  level: "DEFAULT" | "WARNING" | "ERROR";
+  statusMessage?: string;
   metadata: Record<string, unknown>;
 }
 

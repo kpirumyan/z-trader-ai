@@ -1,6 +1,6 @@
 # Tool Error Detection & Tracing Specification
 
-> **Status:** Approved specification (implementation pending in `.agents/tracing/`).
+> **Status:** Implemented in `.agents/tracing/`.
 > **Governing ADR:** [ADR-0015](../../docs/adr/0015-langfuse-v4-agent-flywheel-and-tool-error-semantics.md) (superseding [ADR-0009](../../docs/adr/0009-langfuse-v4-self-improving-agent-flywheel-and-evaluator-architecture.md)).
 > **Scope:** Empirical tool-error contract between Antigravity `transcript.jsonl` / `transcript_full.jsonl` logs and the Z-Trader Langfuse tracing pipeline (`.agents/tracing/parser/turn-builder.ts`, `.agents/tracing/observations.ts`, `.agents/tracing/types.ts`).
 

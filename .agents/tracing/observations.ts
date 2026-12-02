@@ -123,6 +123,7 @@ function emitChildObservations(
           {
             input: child.input,
             level: child.level,
+            ...(child.statusMessage ? { statusMessage: child.statusMessage } : {}),
             metadata: child.metadata,
           },
           {

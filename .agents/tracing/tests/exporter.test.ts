@@ -1320,4 +1320,94 @@ describe("exporter: end-to-end Langfuse OTel export", () => {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
   });
+
+  it("forwards level and statusMessage on type='event' observations for async SYSTEM_MESSAGE failures", async () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "z-trader-event-err-test-"));
+
+    try {
+      const logsDir = path.join(tempDir, "conv-event-err", ".system_generated", "logs");
+
+      fs.mkdirSync(logsDir, { recursive: true });
+
+      const fullPath = path.join(logsDir, "transcript_full.jsonl");
+      const lines = [
+        JSON.stringify({
+          step_index: 0,
+          source: "USER_EXPLICIT",
+          type: "USER_INPUT",
+          status: "DONE",
+          created_at: "2026-12-01T12:00:00Z",
+          content: "<USER_REQUEST>\nRun async workflow\n</USER_REQUEST>",
+        }),
+        JSON.stringify({
+          step_index: 1,
+          source: "SYSTEM",
+          type: "SYSTEM_MESSAGE",
+          status: "DONE",
+          created_at: "2026-12-01T12:00:05Z",
+          content: [
+            "<SYSTEM_MESSAGE>",
+            '[Message] timestamp=2026-12-01T12:00:05Z sender=conv-event-err/task-2 content=Task id "conv-event-err/task-2" failed with result:',
+            "Encountered error in tool execution: workflow execution failed: unhandled ValueError",
+            "</SYSTEM_MESSAGE>",
+          ].join("\n"),
+        }),
+        JSON.stringify({
+          step_index: 2,
+          source: "MODEL",
+          type: "PLANNER_RESPONSE",
+          status: "DONE",
+          created_at: "2026-12-01T12:00:06Z",
+          input_tokens: 100,
+          output_tokens: 20,
+          content: "Async workflow failed.",
+        }),
+      ].join("\n");
+
+      fs.writeFileSync(fullPath, lines, "utf8");
+
+      const exportedSpans: Array<{
+        name: string;
+        attributes: Record<string, unknown>;
+      }> = [];
+
+      const result = await runStopHook(
+        {
+          conversationId: "conv-event-err",
+          transcriptPath: fullPath,
+          cwd: tempDir,
+        },
+        {
+          skillDirs: [],
+          spanExporter: {
+            export(spans, resultCallback) {
+              for (const s of spans) {
+                exportedSpans.push({
+                  name: s.name,
+                  attributes: { ...s.attributes },
+                });
+              }
+
+              resultCallback({ code: 0 });
+            },
+            shutdown: async () => {},
+          },
+        },
+      );
+
+      expect(result.exportedTurns).toBe(1);
+
+      const eventSpan = exportedSpans.find(
+        (s) => s.attributes[LangfuseOtelSpanAttributes.OBSERVATION_TYPE] === "event",
+      );
+
+      expect(eventSpan).toBeDefined();
+      expect(eventSpan?.attributes[LangfuseOtelSpanAttributes.OBSERVATION_LEVEL]).toBe("ERROR");
+      expect(eventSpan?.attributes[LangfuseOtelSpanAttributes.OBSERVATION_STATUS_MESSAGE]).toBe(
+        "workflow execution failed: unhandled ValueError",
+      );
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
 });

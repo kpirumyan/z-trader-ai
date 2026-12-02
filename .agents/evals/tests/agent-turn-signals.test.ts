@@ -176,4 +176,47 @@ describe("agent-turn-signals code evaluator", () => {
       },
     ]);
   });
+
+  it("keeps tool_error_occurred=false and tool_error_count=0 when only normal gate check failures occur (Policy 1B)", () => {
+    const result = evaluate(
+      createContext({
+        errorCount: 0,
+        failedTools: [],
+        gateSummary: {
+          totalRuns: 2,
+          firstTryPassed: false,
+          finalPassed: true,
+          retryCount: 1,
+          failedGates: ["run_command:test:unit"],
+        },
+      }),
+    );
+
+    expect(result.scores).toEqual([
+      {
+        name: "tool_error_occurred",
+        value: false,
+        dataType: "BOOLEAN",
+        comment: "No tool errors",
+      },
+      {
+        name: "tool_error_count",
+        value: 0,
+        dataType: "NUMERIC",
+        comment: "No tool errors",
+      },
+      {
+        name: "gate_outcome",
+        value: "passed_after_retry",
+        dataType: "CATEGORICAL",
+        comment: "Runs: 2, retries: 1; failed gates: run_command:test:unit",
+      },
+      {
+        name: "turn_interrupted",
+        value: false,
+        dataType: "BOOLEAN",
+        comment: "Completed normally",
+      },
+    ]);
+  });
 });

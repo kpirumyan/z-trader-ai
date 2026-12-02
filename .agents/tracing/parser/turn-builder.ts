@@ -9,6 +9,15 @@ import {
 import { collectModuleTagsFromToolArgs } from "./tagger.ts";
 import { extractGenericTimingAndBody, parseIsoTimestamp } from "./timing-extractor.ts";
 import { deserializeToolArgs } from "./tool-deserializer.ts";
+import {
+  evaluateGenericStepError,
+  extractBackgroundTaskId,
+  extractCommandLineArg,
+  extractTaskStepIndex,
+  pairGenericsToToolCalls,
+  parseSystemMessageTaskEvent,
+  type TrackedBackgroundTask,
+} from "./tool-error-detector.ts";
 
 import type {
   AssistantToolCallOutput,
@@ -205,6 +214,31 @@ function resolveDefaultModelInfo(modelName?: string): ParsedModelIdentifier {
   );
 }
 
+interface BackgroundTaskRegistry {
+  byTaskId: Map<string, TrackedBackgroundTask>;
+  byStepIndex: Map<number, TrackedBackgroundTask>;
+}
+
+function resolveTrackedTask(
+  registry: BackgroundTaskRegistry,
+  taskId: string,
+): TrackedBackgroundTask | undefined {
+  const normalizedId = taskId.trim().toLowerCase();
+  const direct = registry.byTaskId.get(normalizedId);
+
+  if (direct) {
+    return direct;
+  }
+
+  const stepIdx = extractTaskStepIndex(normalizedId);
+
+  if (stepIdx !== undefined) {
+    return registry.byStepIndex.get(stepIdx);
+  }
+
+  return undefined;
+}
+
 function parseStepSequence(
   steps: RawTranscriptStep[],
   promptText: string,
@@ -213,8 +247,14 @@ function parseStepSequence(
   initialHistory: ChatMessage[] = [],
   effectiveModelInfo: ParsedModelIdentifier = resolveDefaultModelInfo(options.modelName),
   initialEvents: ParsedEventObservation[] = [],
+  backgroundTasks: BackgroundTaskRegistry = {
+    byTaskId: new Map(),
+    byStepIndex: new Map(),
+  },
 ): ParsedStepSequenceResult {
   const children: ParsedChildObservation[] = [];
+  const sameTurnToolObsByTaskId = new Map<string, ParsedToolObservation>();
+  const sameTurnToolObsByStepIndex = new Map<number, ParsedToolObservation>();
   const usageSummary: TokenUsageSummary = {
     input: 0,
     output: 0,
@@ -297,9 +337,49 @@ function parseStepSequence(
 
         const eventTime = new Date(eventStartMs);
         const source = step.source ?? "SYSTEM";
+        const eventName = classifySystemMessageName(systemContent);
+        const taskEvent = parseSystemMessageTaskEvent(systemContent, eventTime, (taskId) =>
+          resolveTrackedTask(backgroundTasks, taskId),
+        );
+        const eventLevel: ParsedEventObservation["level"] = taskEvent?.isError
+          ? "ERROR"
+          : "DEFAULT";
+        const eventStatusMessage = taskEvent?.isError ? taskEvent.statusMessage : undefined;
+
+        if (taskEvent?.isError) {
+          if (taskEvent.kind === "finished") {
+            const normalizedTaskId = taskEvent.taskId.trim().toLowerCase();
+            const taskStepIndex = extractTaskStepIndex(normalizedTaskId);
+            const sameTurnToolObs =
+              sameTurnToolObsByTaskId.get(normalizedTaskId) ??
+              (taskStepIndex !== undefined
+                ? sameTurnToolObsByStepIndex.get(taskStepIndex)
+                : undefined);
+
+            if (sameTurnToolObs && taskEvent.tracked?.isGate) {
+              sameTurnToolObs.level = "ERROR";
+
+              if (eventStatusMessage) {
+                sameTurnToolObs.statusMessage = eventStatusMessage;
+              }
+            }
+          }
+
+          if (taskEvent.countsAsToolError) {
+            errorCount++;
+
+            const failedLabel =
+              taskEvent.kind === "failed"
+                ? eventName
+                : (taskEvent.tracked?.observationName ?? eventName);
+
+            failedTools.push(`${failedLabel} (step ${step.step_index})`);
+          }
+        }
+
         const eventObs: ParsedEventObservation = {
           type: "event",
-          name: classifySystemMessageName(systemContent),
+          name: eventName,
           stepIndex: step.step_index,
           startTime: eventTime,
           endTime: eventTime,
@@ -307,10 +387,12 @@ function parseStepSequence(
             source,
             message: safeSystemOutput,
           },
-          level: "DEFAULT",
+          level: eventLevel,
+          ...(eventStatusMessage ? { statusMessage: eventStatusMessage } : {}),
           metadata: {
             stepIndex: step.step_index,
             source,
+            ...(taskEvent ? { taskId: taskEvent.taskId, taskEventKind: taskEvent.kind } : {}),
           },
         };
 
@@ -490,10 +572,16 @@ function parseStepSequence(
 
     history.push(assistantHistoryMsg);
 
+    const pairedGenerics = pairGenericsToToolCalls(
+      step.step_index,
+      preparedToolCalls.length,
+      matchingGenerics,
+    );
+
     for (let tcIdx = 0; tcIdx < preparedToolCalls.length; tcIdx++) {
       const { tc, deserializedArgs, toolCallId, isSubagent, classification, resolvedName } =
         preparedToolCalls[tcIdx];
-      const genericResult = matchingGenerics[tcIdx];
+      const genericResult = pairedGenerics[tcIdx];
 
       collectModuleTagsFromToolArgs(deserializedArgs, tags);
 
@@ -518,18 +606,32 @@ function parseStepSequence(
       lastStartMs = toolStartMs;
       lastEndMs = Math.max(lastEndMs, toolEndMs);
 
-      const isError = genericResult?.status === "ERROR" || Boolean(genericResult?.error);
-      const statusMessage = genericResult?.error ?? (isError ? cleanBody.slice(0, 200) : undefined);
+      const commandLine =
+        tc.name === "run_command" ? extractCommandLineArg(deserializedArgs) : undefined;
+      const isGate =
+        !isSubagent &&
+        (classification?.type === "evaluator" || classification?.type === "guardrail");
+
+      const errorEvaluation = evaluateGenericStepError({
+        rawToolName: tc.name,
+        genericResult,
+        cleanBody,
+        commandLine,
+        isGate,
+        fallbackTime: fallbackStepTime,
+      });
+      const isError = errorEvaluation.isError;
+      const statusMessage = errorEvaluation.statusMessage;
 
       const resultStepIndex = genericResult?.step_index ?? step.step_index;
 
-      if (isError) {
+      if (errorEvaluation.countsAsToolError) {
         errorCount++;
         failedTools.push(`${resolvedName} (step ${resultStepIndex})`);
       }
 
       if (genericResult) {
-        const rawToolOutput = isError ? (statusMessage ?? cleanBody) : cleanBody;
+        const rawToolOutput = genericResult.error ?? (cleanBody || statusMessage || "");
         const safeToolOutput =
           rawToolOutput.length > 30_000
             ? `${rawToolOutput.slice(0, 30_000)}\n... [truncated for observation history]`
@@ -689,6 +791,26 @@ function parseStepSequence(
         };
 
         children.push(toolObs);
+
+        const bgTaskId = extractBackgroundTaskId(cleanBody);
+
+        if (genericResult?.status === "RUNNING" || bgTaskId) {
+          const tracked: TrackedBackgroundTask = {
+            rawToolName: tc.name,
+            observationName: resolvedClassification.observationName,
+            ...(commandLine ? { commandLine } : {}),
+            isGate,
+            stepIndex: resultStepIndex,
+          };
+
+          backgroundTasks.byStepIndex.set(resultStepIndex, tracked);
+          sameTurnToolObsByStepIndex.set(resultStepIndex, toolObs);
+
+          if (bgTaskId) {
+            backgroundTasks.byTaskId.set(bgTaskId, tracked);
+            sameTurnToolObsByTaskId.set(bgTaskId, toolObs);
+          }
+        }
       }
     }
 
@@ -766,6 +888,10 @@ export function parseTranscriptTurns(
   let cumulativeSessionHistory: ChatMessage[] = [];
   let activeModelInfo = resolveDefaultModelInfo(options.modelName);
   let previousTurnContext: { input: string; output: string } | undefined;
+  const backgroundTasks: BackgroundTaskRegistry = {
+    byTaskId: new Map(),
+    byStepIndex: new Map(),
+  };
 
   for (let idx = 0; idx < turnSlices.length; idx++) {
     const slice = turnSlices[idx];
@@ -813,6 +939,7 @@ export function parseTranscriptTurns(
       cumulativeSessionHistory,
       activeModelInfo,
       initialEvents,
+      backgroundTasks,
     );
 
     const turnModelInfo = sequence.lastResolvedModelInfo ?? activeModelInfo;

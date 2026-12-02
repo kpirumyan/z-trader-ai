@@ -115,10 +115,6 @@ beforeAll(() => {
   global.ResizeObserver = MockResizeObserver;
 });
 
-afterAll(() => {
-  global.ResizeObserver = originalResizeObserver;
-});
-
 beforeEach(() => {
   mockChartInstances.length = 0;
   mockResizeObserverInstances.length = 0;
@@ -144,6 +140,10 @@ afterEach(() => {
   for (const windowId of currentWindows) {
     useChartStore.getState().cleanupWindow(windowId);
   }
+});
+
+afterAll(() => {
+  global.ResizeObserver = originalResizeObserver;
 });
 
 const mockInstrumentApple: Instrument = {

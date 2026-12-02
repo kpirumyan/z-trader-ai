@@ -1,6 +1,7 @@
 import path from "node:path";
 
 import stylistic from "@stylistic/eslint-plugin";
+import vitest from "@vitest/eslint-plugin";
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
@@ -234,6 +235,17 @@ const englishCodePlugin = {
   },
 };
 
+const FAST_CHECK_TEST_BLOCKS = [
+  "it.prop",
+  "test.prop",
+  "it.only.prop",
+  "test.only.prop",
+  "it.skip.prop",
+  "test.skip.prop",
+  "it.concurrent.prop",
+  "test.concurrent.prop",
+];
+
 const SAFE_STORAGE_ERROR =
   "Direct localStorage access is forbidden outside src/shared/storage. Use safeStorage from @/src/shared/storage.";
 
@@ -412,6 +424,36 @@ const eslintConfig = defineConfig([
     rules: {
       "@typescript-eslint/unbound-method": "off",
       "sonarjs/no-identical-functions": "off",
+    },
+  },
+  {
+    files: ["**/*.test.{ts,tsx,mts,cts}"],
+    plugins: {
+      vitest,
+    },
+    rules: {
+      ...vitest.configs.recommended.rules,
+      "vitest/expect-expect": [
+        "error",
+        {
+          assertFunctionNames: ["expect", "assert", "expect*"],
+        },
+      ],
+      "vitest/hoisted-apis-on-top": "error",
+      "vitest/no-conditional-expect": "off",
+      "vitest/no-disabled-tests": "error",
+      "vitest/no-duplicate-hooks": "error",
+      "vitest/no-standalone-expect": [
+        "error",
+        {
+          additionalTestBlockFunctions: FAST_CHECK_TEST_BLOCKS,
+        },
+      ],
+      "vitest/no-test-return-statement": "error",
+      "vitest/prefer-hooks-in-order": "error",
+      "vitest/prefer-hooks-on-top": "error",
+      "vitest/require-awaited-expect-poll": "error",
+      "vitest/unbound-method": "error",
     },
   },
   {

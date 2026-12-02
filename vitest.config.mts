@@ -7,6 +7,7 @@ export default defineConfig({
   resolve: { tsconfigPaths: true },
   test: {
     restoreMocks: true,
+    setupFiles: ["./vitest.setup.ts"],
     exclude: ["tests/e2e/**", "**/node_modules/**"],
     projects: [
       {

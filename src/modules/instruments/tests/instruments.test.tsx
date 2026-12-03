@@ -58,6 +58,12 @@ beforeAll(() => {
   });
 });
 
+afterEach(() => {
+  cleanup();
+  openDialogs.clear();
+  vi.restoreAllMocks();
+});
+
 afterAll(() => {
   if (originalShowModal) {
     Object.defineProperty(HTMLDialogElement.prototype, "showModal", originalShowModal);
@@ -70,12 +76,6 @@ afterAll(() => {
   } else {
     Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
   }
-});
-
-afterEach(() => {
-  cleanup();
-  openDialogs.clear();
-  vi.restoreAllMocks();
 });
 
 function createDeferred<T>() {

@@ -1,23 +1,21 @@
+import type {
+  emaConfigSchema,
+  indicatorOverlayTypeSchema,
+  indicatorPointSchema,
+  indicatorSourceKeySchema,
+  indicatorTypeSchema,
+  smaConfigSchema,
+} from "./schema";
 import type { Candle } from "@/src/shared/contracts";
+import type { z } from "zod";
 
-export type IndicatorType = "sma" | "ema";
-export type IndicatorSourceKey = "close" | "open" | "high" | "low" | "hl2" | "hlc3" | "ohlc4";
-type IndicatorOverlayType = "overlay" | "pane";
+export type IndicatorType = z.infer<typeof indicatorTypeSchema>;
+export type IndicatorSourceKey = z.infer<typeof indicatorSourceKeySchema>;
+type IndicatorOverlayType = z.infer<typeof indicatorOverlayTypeSchema>;
 
-export interface IndicatorPoint {
-  readonly time: number;
-  readonly value: number;
-}
-
-export interface SmaConfig {
-  readonly period: number;
-  readonly source: IndicatorSourceKey;
-}
-
-export interface EmaConfig {
-  readonly period: number;
-  readonly source: IndicatorSourceKey;
-}
+export type IndicatorPoint = z.infer<typeof indicatorPointSchema>;
+export type SmaConfig = z.infer<typeof smaConfigSchema>;
+export type EmaConfig = z.infer<typeof emaConfigSchema>;
 
 type IndicatorConfig = SmaConfig | EmaConfig;
 

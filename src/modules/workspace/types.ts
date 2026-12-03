@@ -1,37 +1,18 @@
+import type {
+  windowPositionSchema,
+  windowSizeSchema,
+  workspaceStorageSchema,
+  workspaceWindowSchema,
+} from "./schema";
 import type { Instrument, WidgetDefinition, WindowKind } from "@/src/shared/contracts";
 import type { ReactNode, Ref } from "react";
+import type { z } from "zod";
 
-export interface WindowPosition {
-  readonly x: number;
-  readonly y: number;
-}
+export type WindowPosition = z.infer<typeof windowPositionSchema>;
+export type WindowSize = z.infer<typeof windowSizeSchema>;
+export type WorkspaceWindow = z.infer<typeof workspaceWindowSchema>;
 
-export interface WindowSize {
-  readonly width: number;
-  readonly height: number;
-}
-
-export interface WorkspaceWindow {
-  readonly id: string;
-  readonly kind: WindowKind;
-  readonly instrument: Instrument;
-  readonly position: WindowPosition;
-  readonly size?: WindowSize;
-  readonly zIndex: number;
-  readonly isMinimized?: boolean;
-}
-
-interface WorkspaceRecord {
-  readonly id: string;
-  readonly title?: string;
-  readonly windows: readonly WorkspaceWindow[];
-}
-
-export interface WorkspaceStorageEnvelope {
-  readonly version: 1;
-  readonly activeWorkspaceId: string;
-  readonly workspaces: readonly WorkspaceRecord[];
-}
+export type WorkspaceStorageEnvelope = z.infer<typeof workspaceStorageSchema>;
 
 interface WorkspaceStoreState {
   readonly windows: readonly WorkspaceWindow[];

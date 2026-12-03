@@ -10,7 +10,75 @@ import { OrderBookLadder } from "./order-book-ladder";
 import styles from "./order-book-widget.module.css";
 import { useOrderBookStore } from "../model/order-book-store";
 
-import type { OrderBookWidgetProps } from "../types";
+import type { OrderBookRow, OrderBookWidgetProps } from "../types";
+
+interface OrderBookBodyProps {
+  readonly error: string | null;
+  readonly isLoading: boolean;
+  readonly hasData: boolean;
+  readonly bids: readonly OrderBookRow[];
+  readonly asks: readonly OrderBookRow[];
+  readonly bestBid: number | null;
+  readonly bestAsk: number | null;
+  readonly spread: number | null;
+  readonly spreadPct: number | null;
+  readonly onRetry: () => void;
+  readonly onSelectPrice?: (price: number) => void;
+}
+
+function OrderBookBody({
+  error,
+  isLoading,
+  hasData,
+  bids,
+  asks,
+  bestBid,
+  bestAsk,
+  spread,
+  spreadPct,
+  onRetry,
+  onSelectPrice,
+}: OrderBookBodyProps) {
+  if (error) {
+    return (
+      <div className={styles.errorState} role="alert">
+        <p className={styles.errorMessage}>{error}</p>
+        <button type="button" className={styles.retryButton} onClick={onRetry}>
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  if (isLoading && !hasData) {
+    return (
+      <div className={styles.loadingState} role="status">
+        <div className={styles.loadingSpinner} aria-hidden="true" />
+        <p className={styles.loadingText}>Connecting to order book feed...</p>
+      </div>
+    );
+  }
+
+  if (!hasData) {
+    return (
+      <div className={styles.emptyState}>
+        <p className={styles.emptyText}>No depth data available</p>
+      </div>
+    );
+  }
+
+  return (
+    <OrderBookLadder
+      bids={bids}
+      asks={asks}
+      bestBid={bestBid}
+      bestAsk={bestAsk}
+      spread={spread}
+      spreadPct={spreadPct}
+      onSelectPrice={onSelectPrice}
+    />
+  );
+}
 
 export function OrderBookWidget({
   windowId,
@@ -56,37 +124,19 @@ export function OrderBookWidget({
       />
 
       <div className={styles.body}>
-        {error ? (
-          <div className={styles.errorState} role="alert">
-            <p className={styles.errorMessage}>{error}</p>
-            <button
-              type="button"
-              className={styles.retryButton}
-              onClick={() => initWindow(windowId, instrument.symbol, depthLimit)}
-            >
-              Retry
-            </button>
-          </div>
-        ) : isLoading && !hasData ? (
-          <div className={styles.loadingState} role="status">
-            <div className={styles.loadingSpinner} aria-hidden="true" />
-            <p className={styles.loadingText}>Connecting to order book feed...</p>
-          </div>
-        ) : !hasData ? (
-          <div className={styles.emptyState}>
-            <p className={styles.emptyText}>No depth data available</p>
-          </div>
-        ) : (
-          <OrderBookLadder
-            bids={bids}
-            asks={asks}
-            bestBid={windowState?.bestBid ?? null}
-            bestAsk={windowState?.bestAsk ?? null}
-            spread={windowState?.spread ?? null}
-            spreadPct={windowState?.spreadPct ?? null}
-            onSelectPrice={onSelectPrice}
-          />
-        )}
+        <OrderBookBody
+          error={error}
+          isLoading={isLoading}
+          hasData={hasData}
+          bids={bids}
+          asks={asks}
+          bestBid={windowState?.bestBid ?? null}
+          bestAsk={windowState?.bestAsk ?? null}
+          spread={windowState?.spread ?? null}
+          spreadPct={windowState?.spreadPct ?? null}
+          onRetry={() => initWindow(windowId, instrument.symbol, depthLimit)}
+          onSelectPrice={onSelectPrice}
+        />
       </div>
     </div>
   );

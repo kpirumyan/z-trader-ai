@@ -46,7 +46,7 @@ src/modules/<name>/
 │
 ├── types.ts        # Internal: TypeScript types ONLY (no runtime code)
 ├── constants.ts    # Internal: defaults & internal constants
-├── schema.ts       # Internal (optional): Zod 4 schemas
+├── schema.ts       # Internal (optional): Zod 4 schemas (system boundaries only)
 ├── model/          # Internal: domain logic, Zustand stores, services, hooks
 └── ui/             # Internal (optional): React components & co-located *.module.css
 ```

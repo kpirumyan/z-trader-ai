@@ -2,12 +2,20 @@
   "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
   "packageManager": "pnpm",
   "testRunner": "vitest",
-  "plugins": ["@stryker-mutator/vitest-runner"],
+  "plugins": ["@stryker-mutator/vitest-runner", "@stryker-mutator/typescript-checker"],
+  "checkers": ["typescript"],
+  "tsconfigFile": "tsconfig.stryker.json",
+  "typescriptChecker": {
+    "prioritizePerformanceOverAccuracy": true
+  },
   "coverageAnalysis": "perTest",
   "cleanTempDir": "always",
+  "concurrency": 4,
+  "ignoreStatic": false,
   "vitest": {
     "configFile": "vitest.config.mts",
-    "related": true
+    "related": true,
+    "pool": "vmThreads"
   },
   "ignorePatterns": [
     "/.next",
@@ -16,7 +24,7 @@
     "/coverage",
     "/test-results",
     "/playwright-report",
-    "/tests",
+    "/tests/e2e",
     "/.agents",
     "/scripts",
     "/docs",
@@ -35,6 +43,11 @@
     "!src/shared/**/tests/**"
   ],
   "reporters": ["progress", "clear-text", "html"],
+  "thresholds": {
+    "high": 85,
+    "low": 70,
+    "break": 75
+  },
   "htmlReporter": {
     "fileName": "reports/mutation/index.html"
   },

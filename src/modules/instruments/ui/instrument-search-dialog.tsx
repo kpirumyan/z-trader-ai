@@ -12,6 +12,83 @@ type SearchState =
   | { status: "ready"; results: Instrument[] }
   | { status: "error"; error?: string };
 
+interface InstrumentSearchResultsProps {
+  readonly search: SearchState;
+  readonly listboxId: string;
+  readonly selectedIndex: number;
+  readonly onHoverIndex: (index: number) => void;
+  readonly onSelect: (instrument: Instrument) => void;
+  readonly onRetry: () => void;
+}
+
+function InstrumentSearchResults({
+  search,
+  listboxId,
+  selectedIndex,
+  onHoverIndex,
+  onSelect,
+  onRetry,
+}: InstrumentSearchResultsProps) {
+  if (search.status === "loading") {
+    return (
+      <div role="status" className={styles.loading}>
+        <span className={`${styles.spinner} spinner`} aria-hidden="true" />
+        <span>Loading...</span>
+      </div>
+    );
+  }
+
+  if (search.status === "error") {
+    return (
+      <div className={styles.error}>
+        <p role="alert">{search.error ?? "Unable to load instruments."}</p>
+        <button type="button" className={styles.retryButton} onClick={onRetry}>
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  if (search.results.length === 0) {
+    return (
+      <p role="status" className={styles.empty}>
+        No results
+      </p>
+    );
+  }
+
+  return (
+    <ul id={listboxId} role="listbox" className={styles.list}>
+      {search.results.map((instrument, index) => {
+        const isSelected = index === selectedIndex;
+        const optionId = `${listboxId}-option-${index}`;
+
+        return (
+          <li
+            key={instrument.symbol}
+            id={optionId}
+            role="option"
+            aria-selected={isSelected}
+            className={isSelected ? `${styles.item} ${styles.active}` : styles.item}
+            onMouseEnter={() => onHoverIndex(index)}
+          >
+            <button
+              type="button"
+              tabIndex={-1}
+              className={styles.itemButton}
+              onClick={() => onSelect(instrument)}
+              aria-label={`${instrument.symbol} ${instrument.name}`}
+            >
+              <strong className={styles.symbol}>{instrument.symbol}</strong>{" "}
+              <span className={styles.name}>{instrument.name}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function InstrumentSearchDialog({
   kind,
   title,
@@ -196,59 +273,17 @@ export function InstrumentSearchDialog({
       </search>
 
       <div className={styles.resultsContainer}>
-        {search.status === "loading" ? (
-          <div role="status" className={styles.loading}>
-            <span className={`${styles.spinner} spinner`} aria-hidden="true" />
-            <span>Loading...</span>
-          </div>
-        ) : search.status === "error" ? (
-          <div className={styles.error}>
-            <p role="alert">{search.error ?? "Unable to load instruments."}</p>
-            <button
-              type="button"
-              className={styles.retryButton}
-              onClick={() => {
-                setSearch({ status: "loading" });
-                setAttempt((prev) => prev + 1);
-              }}
-            >
-              Retry
-            </button>
-          </div>
-        ) : search.results.length === 0 ? (
-          <p role="status" className={styles.empty}>
-            No results
-          </p>
-        ) : (
-          <ul id={listboxId} role="listbox" className={styles.list}>
-            {search.results.map((instrument, index) => {
-              const isSelected = index === selectedIndex;
-              const optionId = `${listboxId}-option-${index}`;
-
-              return (
-                <li
-                  key={instrument.symbol}
-                  id={optionId}
-                  role="option"
-                  aria-selected={isSelected}
-                  className={isSelected ? `${styles.item} ${styles.active}` : styles.item}
-                  onMouseEnter={() => setSelectedIndex(index)}
-                >
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    className={styles.itemButton}
-                    onClick={() => onSelect(instrument)}
-                    aria-label={`${instrument.symbol} ${instrument.name}`}
-                  >
-                    <strong className={styles.symbol}>{instrument.symbol}</strong>{" "}
-                    <span className={styles.name}>{instrument.name}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        <InstrumentSearchResults
+          search={search}
+          listboxId={listboxId}
+          selectedIndex={selectedIndex}
+          onHoverIndex={setSelectedIndex}
+          onSelect={onSelect}
+          onRetry={() => {
+            setSearch({ status: "loading" });
+            setAttempt((prev) => prev + 1);
+          }}
+        />
       </div>
     </dialog>
   );

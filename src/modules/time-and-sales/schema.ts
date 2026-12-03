@@ -9,4 +9,5 @@ export const tradeSizeFilterSchema = z
   })
   .refine((f) => f.maxSize === null || f.maxSize >= f.minSize, {
     message: "maxSize must be greater than or equal to minSize",
-  });
+  })
+  .readonly();

@@ -186,6 +186,7 @@ export function readSpoolEntry(spoolPath: string): PendingExportSpool | null {
           : {}),
         ...(typeof parsed.cursorPath === "string" ? { cursorPath: parsed.cursorPath } : {}),
         ...(parsed.contextAnchor ? { contextAnchor: parsed.contextAnchor } : {}),
+        ...(typeof parsed.attemptCount === "number" ? { attemptCount: parsed.attemptCount } : {}),
         pendingTurns: parsed.pendingTurns.map((t) => reviveTurnDates(t)),
         updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
       };
@@ -211,6 +212,7 @@ export function writePendingSpool(
     workspaceRoot?: string;
     cursorPath?: string;
     contextAnchor?: ContextAnchor;
+    attemptCount?: number;
   },
 ): void {
   const payload: PendingExportSpool = {
@@ -222,6 +224,7 @@ export function writePendingSpool(
     ...(metadata?.workspaceRoot ? { workspaceRoot: metadata.workspaceRoot } : {}),
     ...(metadata?.cursorPath ? { cursorPath: metadata.cursorPath } : {}),
     ...(metadata?.contextAnchor ? { contextAnchor: metadata.contextAnchor } : {}),
+    ...(typeof metadata?.attemptCount === "number" ? { attemptCount: metadata.attemptCount } : {}),
     pendingTurns: turns,
     updatedAt: new Date().toISOString(),
   };

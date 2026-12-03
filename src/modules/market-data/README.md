@@ -44,3 +44,4 @@ Exported via `@/src/modules/market-data`:
 - [ADR-0005: Out-of-React Market Data Streaming & Transport Separation](../../../docs/adr/0005-market-data-streaming-and-transport-separation.md) — Market Data & Streaming
 - [ADR-0007: CME Futures Market Data via NinjaTrader 8 Dual-Workflow Architecture](../../../docs/adr/0007-ninjatrader-cme-market-data.md) — Market Data & Replay
 - [ADR-0012: Single-Owner Boundaries and Layered Guardrail Pipeline](../../../docs/adr/0012-single-owner-boundaries-and-layered-guardrail-pipeline.md) — Tooling & Governance
+- [ADR-0016: Schema-First Domain Types via Zod Inference](../../../docs/adr/0016-schema-first-domain-types-via-zod-inference.md) — Architecture & Type Safety

@@ -1,11 +1,13 @@
 import path from "node:path";
 
 import stylistic from "@stylistic/eslint-plugin";
+import vitest from "@vitest/eslint-plugin";
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 import prettierConfig from "eslint-config-prettier";
 import reactHooks from "eslint-plugin-react-hooks";
+import sonarjs from "eslint-plugin-sonarjs";
 import tseslint from "typescript-eslint";
 
 const STYLESHEET_EXT_RE = /\.(css|scss|sass|less)(?:\?.*)?$/i;
@@ -233,6 +235,17 @@ const englishCodePlugin = {
   },
 };
 
+const FAST_CHECK_TEST_BLOCKS = [
+  "it.prop",
+  "test.prop",
+  "it.only.prop",
+  "test.only.prop",
+  "it.skip.prop",
+  "test.skip.prop",
+  "it.concurrent.prop",
+  "test.concurrent.prop",
+];
+
 const SAFE_STORAGE_ERROR =
   "Direct localStorage access is forbidden outside src/shared/storage. Use safeStorage from @/src/shared/storage.";
 
@@ -259,6 +272,7 @@ const eslintConfig = defineConfig([
     plugins: {
       "@stylistic": stylistic,
       "english-code": englishCodePlugin,
+      sonarjs,
       "style-policy": stylePolicyPlugin,
     },
     settings: {
@@ -268,6 +282,14 @@ const eslintConfig = defineConfig([
       "english-code/only-english": "error",
       "style-policy/only-module-css": "error",
       ...reactHooks.configs.flat["recommended-latest"].rules,
+      "sonarjs/no-identical-functions": "error",
+      "sonarjs/no-duplicated-branches": "error",
+      "sonarjs/no-all-duplicated-branches": "error",
+      "sonarjs/no-identical-expressions": "error",
+      "sonarjs/no-ignored-return": "error",
+      "sonarjs/no-collection-size-mischeck": "error",
+      "sonarjs/no-collapsible-if": "error",
+      "sonarjs/prefer-single-boolean-return": "error",
       "import/order": [
         "error",
         {
@@ -390,9 +412,78 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}"],
+    rules: {
+      "sonarjs/cognitive-complexity": ["error", 15],
+      "sonarjs/no-nested-conditional": "error",
+    },
+  },
+  {
     files: ["**/*.test.{ts,tsx,mts,cts}", "**/*.spec.{ts,tsx,mts,cts}"],
     rules: {
       "@typescript-eslint/unbound-method": "off",
+      "sonarjs/no-identical-functions": "off",
+    },
+  },
+  {
+    files: ["**/*.test.{ts,tsx,mts,cts}"],
+    plugins: {
+      vitest,
+    },
+    rules: {
+      ...vitest.configs.recommended.rules,
+      "vitest/expect-expect": [
+        "error",
+        {
+          assertFunctionNames: ["expect", "assert", "expect*"],
+        },
+      ],
+      "vitest/hoisted-apis-on-top": "error",
+      "vitest/no-conditional-expect": "off",
+      "vitest/no-disabled-tests": "error",
+      "vitest/no-duplicate-hooks": "error",
+      "vitest/no-standalone-expect": [
+        "error",
+        {
+          additionalTestBlockFunctions: FAST_CHECK_TEST_BLOCKS,
+        },
+      ],
+      "vitest/no-test-return-statement": "error",
+      "vitest/prefer-hooks-in-order": "error",
+      "vitest/prefer-hooks-on-top": "error",
+      "vitest/require-awaited-expect-poll": "error",
+      "vitest/unbound-method": "error",
+    },
+  },
+  {
+    files: ["**/*.test.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@testing-library/*"],
+              message:
+                "DOM/React testing utilities are forbidden in *.test.ts (node environment). Move this test to *.test.tsx.",
+            },
+          ],
+        },
+      ],
+      "no-restricted-globals": [
+        "error",
+        {
+          name: "window",
+          message:
+            "Browser global 'window' is forbidden in *.test.ts (node environment). Move this test to *.test.tsx.",
+        },
+        {
+          name: "document",
+          message:
+            "Browser global 'document' is forbidden in *.test.ts (node environment). Move this test to *.test.tsx.",
+        },
+      ],
     },
   },
   prettierConfig,

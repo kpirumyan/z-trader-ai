@@ -1,11 +1,10 @@
+import type { tradeBufferLimitSchema, tradeSizeFilterSchema } from "./schema";
 import type { Trade, WidgetProps } from "@/src/shared/contracts";
+import type { z } from "zod";
 
-export type TradeBufferLimit = 50 | 100 | 250;
+export type TradeBufferLimit = z.infer<typeof tradeBufferLimitSchema>;
 
-export interface TradeSizeFilter {
-  readonly minSize: number;
-  readonly maxSize: number | null;
-}
+export type TradeSizeFilter = z.infer<typeof tradeSizeFilterSchema>;
 
 export interface FilterPresetOption {
   readonly label: string;

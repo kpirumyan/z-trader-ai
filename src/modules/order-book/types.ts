@@ -1,17 +1,10 @@
-import type {
-  OrderBookLevel,
-  OrderBookSnapshot,
-  OrderSide,
-  WidgetProps,
-} from "@/src/shared/contracts";
+import type { orderBookDepthLimitSchema, orderBookRowSchema } from "./schema";
+import type { OrderBookSnapshot, WidgetProps } from "@/src/shared/contracts";
+import type { z } from "zod";
 
-export type OrderBookDepthLimit = 10 | 20 | 50;
+export type OrderBookDepthLimit = z.infer<typeof orderBookDepthLimitSchema>;
 
-export interface OrderBookRow extends OrderBookLevel {
-  readonly side: OrderSide;
-  readonly cumulativeSize: number;
-  readonly depthPercent: number;
-}
+export type OrderBookRow = z.infer<typeof orderBookRowSchema>;
 
 export interface OrderBookWindowState {
   readonly windowId: string;

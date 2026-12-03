@@ -18,6 +18,7 @@ export interface RawTranscriptStep {
   type: string;
   status?: string;
   created_at?: string;
+  model?: string;
   content?: string;
   thinking?: string;
   tool_calls?: RawToolCall[];
@@ -101,7 +102,7 @@ export interface ParsedGenerationObservation {
   usageDetails: {
     input: number;
     output: number;
-    cache_read_input_tokens?: number;
+    input_cache_read?: number;
     total: number;
   };
   metadata: Record<string, unknown>;
@@ -131,7 +132,8 @@ export interface ParsedEventObservation {
   startTime: Date;
   endTime: Date;
   input: Record<string, unknown>;
-  level: "DEFAULT";
+  level: "DEFAULT" | "WARNING" | "ERROR";
+  statusMessage?: string;
   metadata: Record<string, unknown>;
 }
 
@@ -189,6 +191,13 @@ export interface ParseTranscriptOptions {
   afterLineIndex?: number;
   resolveSubagentTranscript?: (subagentConversationId: string) => string | null;
   visitedConversationIds?: Set<string>;
+}
+
+export interface ParsedModelIdentifier {
+  model: string;
+  rawModel: string;
+  reasoningEffort?: string;
+  tiered?: boolean;
 }
 
 export interface ParsedSettingsChange {
@@ -250,6 +259,7 @@ export interface PendingExportSpool {
   workspaceRoot?: string;
   cursorPath?: string;
   contextAnchor?: ContextAnchor;
+  attemptCount?: number;
   pendingTurns: ParsedTurnTrace[];
   updatedAt: string;
 }

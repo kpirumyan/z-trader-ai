@@ -1,13 +1,10 @@
+import type { chartConfigSchema, chartIndicatorTypeSchema, chartTypeSchema } from "./schema";
 import type { Candle, Timeframe, WidgetDefinition, WidgetProps } from "@/src/shared/contracts";
+import type { z } from "zod";
 
-export type ChartType = "candlestick" | "bars" | "line";
-export type ChartIndicatorType = "volume" | "sma" | "ema";
-
-export interface ChartConfig {
-  readonly timeframe: Timeframe;
-  readonly chartType: ChartType;
-  readonly indicators: readonly ChartIndicatorType[];
-}
+export type ChartType = z.infer<typeof chartTypeSchema>;
+export type ChartIndicatorType = z.infer<typeof chartIndicatorTypeSchema>;
+export type ChartConfig = z.infer<typeof chartConfigSchema>;
 
 export interface ChartThemeColors {
   readonly background: string;

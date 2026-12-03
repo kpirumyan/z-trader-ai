@@ -3,26 +3,27 @@ import path from "node:path";
 
 import {
   DEFAULT_TIMEOUT_MS,
+  FlushTimeoutError,
   flushAndShutdown,
   resetTracingProvider,
   startTracingSession,
   type TracingSession,
-} from "./instrumentation.ts";
-import { createTurnTraceId, emitLinkedSubagentTurn, emitRootObservation } from "./observations.ts";
+} from "../instrumentation.ts";
+import { createTurnTraceId, emitLinkedSubagentTurn, emitRootObservation } from "../observations.ts";
 import {
   createFilesystemSubagentResolver,
   extractParentConversationFromTranscript,
   parseJsonlSteps,
   parseTranscriptTurns,
   resolveFullTranscriptPath,
-} from "./parser/index.ts";
+} from "../parser/index.ts";
 import {
   emitHookWarning,
   hasLangfuseCredentials,
   maybeLoadEnvLocal,
   resolveDryRunFlag,
-} from "./runtime.ts";
-import { discoverAvailableSkills, resolveDefaultSkillDirs } from "./skills.ts";
+} from "../runtime.ts";
+import { discoverAvailableSkills, resolveDefaultSkillDirs } from "../skills.ts";
 import {
   acquireSpoolLockWithRetry,
   advanceCursorForTurns,
@@ -43,15 +44,15 @@ import {
   writePendingSpool,
   writeSubagentLink,
   type SpoolLockHandle,
-} from "./spool/index.ts";
-import { computeContextAnchor } from "./versioning.ts";
+} from "../spool/index.ts";
+import { computeContextAnchor } from "../versioning.ts";
 
 import type {
   RunStopHookOptions,
   RunStopHookResult,
   StopHookInput,
   SubagentLinkRecord,
-} from "./types.ts";
+} from "../types.ts";
 
 const MIN_REMAINING_BUDGET_MS = 500;
 
@@ -401,11 +402,17 @@ export async function runStopHook(
         );
       }
 
+      const flushBudgetMs = Math.max(
+        MIN_REMAINING_BUDGET_MS,
+        totalBudgetMs - (Date.now() - startedAt),
+      );
+
       session = startTracingSession({
         release: contextAnchor.release,
         dryRun,
         spanExporter: options.spanExporter,
         availableSkills,
+        timeoutMs: flushBudgetMs,
       });
 
       for (const turn of turnsToExport) {
@@ -468,6 +475,42 @@ export async function runStopHook(
       drainExcludeIds = [conversationId];
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
+      const isFlushTimeout = err instanceof FlushTimeoutError;
+
+      if (isFlushTimeout) {
+        // Match Langfuse's Claude Code hook: on a 5s flush timeout, do not await sdk.shutdown()
+        // or re-queue the turn in spool, preventing in-flight uploads from duplicating on retry.
+        emitHookWarning(
+          options.onWarning,
+          `Langfuse flush timed out for ${turnsToExport.length} turn(s) (${message}); skipping retry to prevent duplicate traces`,
+        );
+
+        if (shouldPersistState) {
+          for (const link of createdLinks) {
+            writeSubagentLink(spoolDir, link);
+          }
+
+          advanceCursorForTurns(cursorPath, turnsToExport);
+          removeSpoolFile(spoolFilePath);
+
+          if (fs.existsSync(legacySpoolPath)) {
+            fs.rmSync(legacySpoolPath, { force: true });
+          }
+        }
+
+        return {
+          decision: "allow",
+          exportedTurns: 0,
+          spooledTurns: 0,
+          drainedFiles: 0,
+          drainedTurns: 0,
+          spoolDir,
+          release: contextAnchor.release,
+          version: contextAnchor.version,
+          dryRun,
+          summary,
+        };
+      }
 
       emitHookWarning(
         options.onWarning,
@@ -482,6 +525,9 @@ export async function runStopHook(
             workspaceRoot,
             cursorPath,
             contextAnchor,
+            ...(existingSpoolEntry?.attemptCount !== undefined
+              ? { attemptCount: existingSpoolEntry.attemptCount }
+              : {}),
           });
         } catch {
           // Ignore secondary spool write failure

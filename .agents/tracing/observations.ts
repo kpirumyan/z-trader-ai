@@ -123,6 +123,7 @@ function emitChildObservations(
           {
             input: child.input,
             level: child.level,
+            ...(child.statusMessage ? { statusMessage: child.statusMessage } : {}),
             metadata: child.metadata,
           },
           {
@@ -207,6 +208,10 @@ export async function emitRootObservation(
     sessionIdOverride?: string;
     workflowLink?: WorkflowLinkRecord;
     orphanParentConversationId?: string;
+    seedPrefixOverride?: string;
+    rootInputOverride?: unknown;
+    traceNameOverride?: string;
+    onRootCreated?: (rootObs: ReturnType<typeof startObservation>) => void;
   },
 ): Promise<SubagentLinkRecord[]> {
   const collectedLinks: SubagentLinkRecord[] = [];
@@ -215,7 +220,11 @@ export async function emitRootObservation(
     workflowLink?.parentSessionId ?? options?.sessionIdOverride ?? turn.sessionId;
   const isWorkflowWorker = Boolean(workflowLink);
   const isOrphanFallback = Boolean(options?.orphanParentConversationId && !workflowLink);
-  const traceName = isWorkflowWorker ? "workflow-worker" : "agent-turn";
+  const traceName =
+    options?.traceNameOverride ?? (isWorkflowWorker ? "workflow-worker" : "agent-turn");
+  const seedPrefix = options?.seedPrefixOverride ?? turn.traceSeed;
+  const rootInput =
+    options?.rootInputOverride !== undefined ? options.rootInputOverride : turn.input;
   const effectiveTags = Array.from(
     new Set([
       ...turn.tags,
@@ -256,11 +265,11 @@ export async function emitRootObservation(
       },
     },
     async () => {
-      const rootObs = withDeterministicSpanId(`${turn.traceSeed}:root`, () =>
+      const rootObs = withDeterministicSpanId(`${seedPrefix}:root`, () =>
         startObservation(
           "agent-turn",
           {
-            input: turn.input,
+            input: rootInput,
             output: turn.output,
             ...(turn.level ? { level: turn.level } : {}),
             ...(turn.statusMessage ? { statusMessage: turn.statusMessage } : {}),
@@ -304,6 +313,8 @@ export async function emitRootObservation(
         ),
       );
 
+      options?.onRootCreated?.(rootObs);
+
       emitChildObservations(
         turn.children,
         rootObs.otelSpan.spanContext(),
@@ -312,7 +323,7 @@ export async function emitRootObservation(
           parentSessionId: effectiveSessionId,
           collectedLinks,
         },
-        turn.traceSeed,
+        seedPrefix,
       );
 
       rootObs.end(turn.endTime);

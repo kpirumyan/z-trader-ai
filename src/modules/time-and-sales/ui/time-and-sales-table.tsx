@@ -8,6 +8,30 @@ export interface TimeAndSalesTableProps {
   readonly emptyMessage?: string;
 }
 
+function TimeAndSalesTableBody({ rows, emptyMessage }: TimeAndSalesTableProps) {
+  if (rows.length > 0) {
+    return (
+      <>
+        {rows.map((row) => (
+          <TimeAndSalesRowComponent key={row.id} row={row} />
+        ))}
+      </>
+    );
+  }
+
+  if (emptyMessage) {
+    return (
+      <tr className={styles.emptyRow}>
+        <td colSpan={4} className={styles.emptyCell}>
+          {emptyMessage}
+        </td>
+      </tr>
+    );
+  }
+
+  return null;
+}
+
 export function TimeAndSalesTable({ rows, emptyMessage }: TimeAndSalesTableProps) {
   return (
     <div className={styles.tableContainer}>
@@ -29,15 +53,7 @@ export function TimeAndSalesTable({ rows, emptyMessage }: TimeAndSalesTableProps
           </tr>
         </thead>
         <tbody className={styles.tbody}>
-          {rows.length > 0 ? (
-            rows.map((row) => <TimeAndSalesRowComponent key={row.id} row={row} />)
-          ) : emptyMessage ? (
-            <tr className={styles.emptyRow}>
-              <td colSpan={4} className={styles.emptyCell}>
-                {emptyMessage}
-              </td>
-            </tr>
-          ) : null}
+          <TimeAndSalesTableBody rows={rows} emptyMessage={emptyMessage} />
         </tbody>
       </table>
     </div>

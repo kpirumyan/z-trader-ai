@@ -49,6 +49,9 @@ const config = {
       "oklch",
       "color",
     ],
+    "declaration-property-value-disallowed-list": {
+      "/^transition(-property)?$/": ["/(?:^|,\\s*)all\\b/i"],
+    },
     "selector-class-pattern": [
       "^(?:[a-z][a-zA-Z0-9]*|theme-(?:light|dark)-only)$",
       {
